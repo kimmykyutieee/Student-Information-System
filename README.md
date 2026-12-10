@@ -8,58 +8,52 @@ web/      React + Vite              (web portal)
 mobile/   Expo / React Native       (mobile app, same features)
 ```
 
-## What each role can do
+## Run everything with one command (Node 22.13 or newer)
+
+```bash
+npm start
+```
+
+That one command installs any missing packages, creates the demo database the first time, then starts the **API** (port 3000), the **web portal** (http://localhost:5173) and the **Expo mobile server** together. Scan the QR code with **Expo Go** on a phone that is on the same Wi-Fi as the computer. The app finds the API on its own; there is no IP to type. Ctrl+C stops all three.
+
+| Command | What it does |
+|---|---|
+| `npm start` | API + web + mobile |
+| `npm run web` | API + web only |
+| `npm run mobile` | API + mobile only |
+| `npm test` | 16 API security tests |
+| `npm run reset-db` | delete the database; fresh demo data on the next start |
+
+Demo logins: `admin / Admin#2026` (Administrator), `staff01 / Staff#2026` (Staff), `maria01 / Maria#2026`, `juan02 / Juan#2026x`, `ana03 / Ana#2026xx` (Students).
+
+If the phone cannot connect: allow Node through the computer's firewall (Windows asks the first time; click Allow on Private networks). If the computer has several network adapters (VPN, VirtualBox), set the right one: `SIS_HOST_IP=192.168.1.20 npm start` (Windows PowerShell: `$env:SIS_HOST_IP="192.168.1.20"; npm start`).
+
+## Roles
 
 | Role | Can do |
 |---|---|
-| Student | See own profile, enrolled subjects by term, grades and GWA; change own password (web) |
-| Administrator | Add / edit / delete students, manage subjects, enroll students, encode grades, reset passwords, unlock accounts, view the audit log and verify its integrity |
+| Administrator | Everything: add / edit / delete students, subjects, staff accounts, reset passwords, unlock accounts, audit log, security alerts, backup and restore |
+| Staff (registrar) | View and search students, enroll students, encode grades, unlock student accounts |
+| Student | Own profile, subjects by term, grades and GWA; change own password (web) |
 
-The mobile admin screens cover students, grades, enrollment, unlock and the audit log. Adding students, managing subjects and resetting passwords are on the web portal.
+The server enforces every rule. Hiding a button is only for convenience; a Staff or Student request to an Admin-only endpoint gets 403 and is logged as an alert.
 
-## Security built in
+## Security features (IT311 PIT)
 
-- Passwords are hashed with **scrypt and a random salt per user**. Plaintext is never stored.
-- Password rules (8+ chars, upper, lower, number, symbol) and **lockout after 5 wrong logins for 15 minutes**.
-- **The server decides access.** A student's URLs contain no student id, so a student cannot ask for someone else's data. The role is re-read from the database on every request, so deleting an account cuts access immediately.
-- Every change is written to a **hash-chained audit log** (who, what, when; grade changes show old and new values). The Admin can verify that nothing was edited.
-- All SQL uses parameterized queries. Input is validated on the server.
-- Tokens expire after 2 hours.
+| # | Feature | Where |
+|---|---|---|
+| 1 | Secure login: scrypt hash with a random salt per user (`users.password_hash` = `scrypt$salt$hash`) | `api/security.js`, `POST /api/login` |
+| 2 | Password rules (8+ chars, upper, lower, number, symbol, no username) and lockout after 5 wrong logins for 15 minutes | `api/security.js`, `api/app.js` |
+| 3 | Roles: Admin, Staff, Student, checked on the server; role re-read from the database on every request | `api/app.js` (`only(...)`) |
+| 4 | Hash-chained audit log (who, what, when, old and new grade); Admin can verify nothing was edited | `api/security.js`, Audit log tab |
+| 5 | Intrusion alert: blocks a device after 10 failed logins in 10 minutes, flags SQL-injection / script-injection input, account lockouts and access-denied attempts; alert banner for the Admin (web and mobile) | `api/app.js`, banner on Admin screens |
+| 6 | AES-256-GCM encryption of student emails in the database and of every backup file | `api/security.js` (`encryptText`) |
+| 7 | Backup and restore: encrypted full backups; restore checks integrity first and never overwrites the audit log | `api/backup.js`, Backup tab |
+| 8 | Input validation and SQL injection protection: every query is parameterized, all input checked on the server | `api/app.js` |
 
-## Run it (you need Node 22.13 or newer)
+The AES key is created once in `api/data.key` (not committed to Git). Keep it safe: without it, emails and backups cannot be read. For a real server set `SIS_DATA_KEY` (64 hex characters) and `SIS_JWT_SECRET` instead.
 
-Open three terminals.
-
-**1. API**
-```bash
-cd api
-npm install
-npm run seed      # demo data, run once
-npm start         # http://localhost:3000
-```
-Demo logins: `admin / Admin#2026` and `maria01 / Maria#2026` (also `juan02 / Juan#2026x`, `ana03 / Ana#2026xx`).
-
-**2. Web** (while the API is running)
-```bash
-cd web
-npm install
-npm run dev       # http://localhost:5173
-```
-
-**3. Mobile** (phone and computer on the same Wi-Fi)
-```bash
-cd mobile
-npm install
-npx expo start    # scan the QR code with Expo Go
-```
-On the login screen, set **Server address** to your computer's Wi-Fi IP, for example `http://192.168.1.20:3000`. Find it with `ipconfig` (Windows) or `ifconfig` / `ip a` (Mac/Linux). If the phone cannot connect, allow Node through your firewall.
-
-## Tests
-
-```bash
-cd api && npm test
-```
-12 tests start the real API and check hashing, lockout, role blocking, ownership, SQL injection, grade logging and tamper detection.
+To show encryption in the database: open `api/sis.db` in DB Browser for SQLite. `users.password_hash` shows `scrypt$...` and `students.email` shows `enc:...`.
 
 ## Before using real data
 

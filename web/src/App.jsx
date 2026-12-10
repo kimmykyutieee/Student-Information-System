@@ -3,6 +3,7 @@ import { api, setToken, hasToken } from './api.js';
 
 const fmtGrade = (g) => (g === null || g === undefined ? '—' : Number(g).toFixed(2));
 const fmtTime = (ts) => new Date(ts).toLocaleString();
+const ROLE_LABEL = { admin: 'Administrator', staff: 'Staff', student: 'Student' };
 
 export default function App() {
   const [me, setMe] = useState(null);
@@ -21,11 +22,11 @@ export default function App() {
       <header className="top">
         <div>
           <strong className="brand">Student Portal</strong>
-          <span className="who">{me.student ? `${me.student.firstName} ${me.student.lastName}` : me.user.username} · {me.user.role === 'admin' ? 'Administrator' : 'Student'}</span>
+          <span className="who">{me.student ? `${me.student.firstName} ${me.student.lastName}` : me.user.username} · {ROLE_LABEL[me.user.role] || me.user.role}</span>
         </div>
         <button className="ghost" onClick={logout}>Log out</button>
       </header>
-      <main>{me.user.role === 'admin' ? <Admin /> : <StudentHome me={me} />}</main>
+      <main>{me.user.role === 'student' ? <StudentHome me={me} /> : <Admin role={me.user.role} />}</main>
     </div>
   );
 }
@@ -49,7 +50,7 @@ function Login({ onDone }) {
     <div className="login">
       <form onSubmit={submit} className="loginCard">
         <h1>Student Portal</h1>
-        <p className="muted">Sign in to see your records. Administrators sign in here too.</p>
+        <p className="muted">Sign in to see your records. Staff and administrators sign in here too.</p>
         <label>Username<input value={username} onChange={(e) => setU(e.target.value)} autoComplete="username" autoFocus maxLength={20} /></label>
         <label>Password<input type="password" value={password} onChange={(e) => setP(e.target.value)} autoComplete="current-password" maxLength={64} /></label>
         {error && <p className="error" role="alert">{error}</p>}
@@ -120,19 +121,56 @@ function ChangePassword({ onDone }) {
 }
 
 // ---------------- Administrator ----------------
-function Admin() {
+const TABS = {
+  admin: [['students', 'Students'], ['subjects', 'Subjects'], ['staff', 'Staff'], ['audit', 'Audit log'], ['backup', 'Backup']],
+  staff: [['students', 'Students']],
+};
+function Admin({ role }) {
   const [tab, setTab] = useState('students');
+  const [alertsOnly, setAlertsOnly] = useState(false);
+  const isAdmin = role === 'admin';
+  const review = () => { setAlertsOnly(true); setTab('audit'); };
   return (
     <>
+      {isAdmin && <AlertBanner onReview={review} />}
       <nav className="tabs" role="tablist">
-        {[['students', 'Students'], ['subjects', 'Subjects'], ['audit', 'Audit log']].map(([k, l]) => (
+        {(TABS[role] || []).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
         ))}
       </nav>
-      {tab === 'students' && <Students />}
-      {tab === 'subjects' && <Subjects />}
-      {tab === 'audit' && <Audit />}
+      {tab === 'students' && <Students isAdmin={isAdmin} />}
+      {isAdmin && tab === 'subjects' && <Subjects />}
+      {isAdmin && tab === 'staff' && <Staff />}
+      {isAdmin && tab === 'audit' && <Audit alertsOnly={alertsOnly} setAlertsOnly={setAlertsOnly} />}
+      {isAdmin && tab === 'backup' && <Backup />}
     </>
+  );
+}
+
+// Intrusion alert: checks every 20 seconds for new security alerts (brute force, injection attempts, lockouts, access denied).
+function AlertBanner({ onReview }) {
+  const [since, setSince] = useState(() => { try { return Number(sessionStorage.getItem('sis_alerts_seen')) || 0; } catch { return 0; } });
+  const [info, setInfo] = useState(null);
+  useEffect(() => {
+    let live = true;
+    const poll = () => api('GET', `/admin/alerts?since=${since}`).then((r) => live && setInfo(r)).catch(() => {});
+    poll();
+    const t = setInterval(poll, 20000);
+    return () => { live = false; clearInterval(t); };
+  }, [since]);
+  if (!info || info.count === 0) return null;
+  const seen = () => { const now = Date.now(); try { sessionStorage.setItem('sis_alerts_seen', String(now)); } catch { /* ignore */ } setSince(now); };
+  return (
+    <div className="alertBanner" role="alert">
+      <div>
+        <strong>⚠ {info.count} security alert{info.count > 1 ? 's' : ''}</strong>
+        <span className="muted"> · latest: {info.latest[0]?.action} — {info.latest[0]?.details}</span>
+      </div>
+      <div className="right">
+        <button className="ghost small" onClick={() => { seen(); onReview(); }}>Review</button>{' '}
+        <button className="ghost small" onClick={seen}>Dismiss</button>
+      </div>
+    </div>
   );
 }
 
@@ -145,7 +183,7 @@ function useAction() {
   return { msg, err, run, clear: () => { setMsg(''); setErr(''); } };
 }
 
-function Students() {
+function Students({ isAdmin }) {
   const [q, setQ] = useState('');
   const [list, setList] = useState([]);
   const [open, setOpen] = useState(null);
@@ -153,12 +191,12 @@ function Students() {
   const act = useAction();
   const load = useCallback(() => api('GET', '/admin/students?q=' + encodeURIComponent(q)).then(setList).catch((e) => act.run(() => { throw e; })), [q]); // eslint-disable-line
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
-  if (open) return <StudentDetail id={open} onBack={() => { setOpen(null); load(); }} />;
+  if (open) return <StudentDetail id={open} isAdmin={isAdmin} onBack={() => { setOpen(null); load(); }} />;
   return (
     <>
       <div className="bar">
         <input className="search" placeholder="Search name, student no. or username" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button className="primary" onClick={() => setAdding(!adding)}>{adding ? 'Close' : 'Add student'}</button>
+        {isAdmin && <button className="primary" onClick={() => setAdding(!adding)}>{adding ? 'Close' : 'Add student'}</button>}
       </div>
       {act.err && <p className="error">{act.err}</p>}
       {adding && <AddStudent onDone={() => { setAdding(false); load(); }} />}
@@ -201,7 +239,7 @@ function AddStudent({ onDone }) {
   );
 }
 
-function StudentDetail({ id, onBack }) {
+function StudentDetail({ id, isAdmin, onBack }) {
   const [data, setData] = useState(null);
   const [subjects, setSubjects] = useState([]);
   const [sel, setSel] = useState('');
@@ -239,11 +277,11 @@ function StudentDetail({ id, onBack }) {
         <div className="full"><button className="primary" disabled={!sel} onClick={() => doit(() => api('POST', '/admin/enrollments', { studentId: s.id, subjectId: Number(sel), term }), 'Enrolled.')}>Enroll</button></div>
       </div>
       <div className="panel grid">
-        <label>Reset password<input type="text" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="New temporary password" /></label>
+        {isAdmin && <label>Reset password<input type="text" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="New temporary password" /></label>}
         <div className="full">
-          <button className="ghost" disabled={!pw} onClick={() => doit(() => api('POST', `/admin/students/${s.id}/reset-password`, { password: pw }), 'Password reset.').then(() => setPw(''))}>Reset password</button>{' '}
+          {isAdmin && <><button className="ghost" disabled={!pw} onClick={() => doit(() => api('POST', `/admin/students/${s.id}/reset-password`, { password: pw }), 'Password reset.').then(() => setPw(''))}>Reset password</button>{' '}</>}
           <button className="ghost" onClick={() => doit(() => api('POST', `/admin/students/${s.id}/unlock`), 'Account unlocked.')}>Unlock account</button>{' '}
-          <button className="danger" onClick={() => confirm(`Delete ${s.firstName} ${s.lastName} and all records?`) && act.run(async () => { await api('DELETE', `/admin/students/${s.id}`); onBack(); })}>Delete student</button>
+          {isAdmin && <button className="danger" onClick={() => confirm(`Delete ${s.firstName} ${s.lastName} and all records?`) && act.run(async () => { await api('DELETE', `/admin/students/${s.id}`); onBack(); })}>Delete student</button>}
         </div>
       </div>
     </>
@@ -293,9 +331,8 @@ function Subjects() {
   );
 }
 
-function Audit() {
+function Audit({ alertsOnly, setAlertsOnly }) {
   const [rows, setRows] = useState([]);
-  const [alertsOnly, setAlertsOnly] = useState(false);
   const [chain, setChain] = useState(null);
   useEffect(() => { api('GET', `/admin/audit?limit=200${alertsOnly ? '&alerts=1' : ''}`).then(setRows); }, [alertsOnly]);
   return (
@@ -310,6 +347,63 @@ function Audit() {
         <tbody>{rows.map((r) => (
           <tr key={r.id} className={r.severity}><td>{fmtTime(r.ts)}</td><td>{r.actor}</td><td>{r.action}</td><td>{r.details}</td></tr>
         ))}</tbody>
+      </table>
+    </>
+  );
+}
+
+function Staff() {
+  const [list, setList] = useState([]);
+  const [f, setF] = useState({ username: '', password: '' });
+  const act = useAction();
+  const load = useCallback(() => api('GET', '/admin/staff').then(setList), []);
+  useEffect(() => { load(); }, [load]);
+  const add = async (e) => { e.preventDefault(); const r = await act.run(() => api('POST', '/admin/staff', f), 'Staff account created.'); if (r) { setF({ username: '', password: '' }); load(); } };
+  return (
+    <>
+      <p className="muted">Staff can view students, enroll them and encode grades. Only administrators manage students, subjects, staff, the audit log and backups.</p>
+      <form onSubmit={add} className="panel grid">
+        <label>Username<input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} maxLength={20} /></label>
+        <label>Temporary password<input type="text" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></label>
+        <div className="full">{act.err && <p className="error">{act.err}</p>}{act.msg && <p className="ok">{act.msg}</p>}<button className="primary">Add staff</button></div>
+      </form>
+      <table className="roster">
+        <thead><tr><th>Username</th><th>Created</th><th /></tr></thead>
+        <tbody>{list.map((u) => (
+          <tr key={u.id}><td>{u.username}{u.locked ? ' 🔒' : ''}</td><td>{fmtTime(u.createdAt)}</td>
+            <td className="right">
+              {u.locked && <><button className="ghost small" onClick={() => act.run(async () => { await api('POST', `/admin/staff/${u.id}/unlock`); await load(); }, 'Unlocked.')}>Unlock</button>{' '}</>}
+              <button className="ghost small" onClick={() => confirm(`Delete staff account ${u.username}?`) && act.run(async () => { await api('DELETE', `/admin/staff/${u.id}`); await load(); })}>Delete</button>
+            </td></tr>
+        ))}
+        {list.length === 0 && <tr><td colSpan="3" className="muted">No staff accounts yet.</td></tr>}</tbody>
+      </table>
+    </>
+  );
+}
+
+function Backup() {
+  const [list, setList] = useState([]);
+  const act = useAction();
+  const load = useCallback(() => api('GET', '/admin/backups').then(setList), []);
+  useEffect(() => { load(); }, [load]);
+  const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
+  const restore = (name) => confirm(`Restore ${name}? Students, subjects, grades and accounts go back to that moment. The audit log is kept.`) &&
+    act.run(async () => { await api('POST', `/admin/backups/${name}/restore`); await load(); }, 'Restored. If your account changed, log out and back in.');
+  return (
+    <>
+      <div className="bar">
+        <button className="primary" onClick={() => act.run(async () => { await api('POST', '/admin/backups'); await load(); }, 'Backup created.')}>Back up now</button>
+        <span className="muted small">Backups are full copies of the database, encrypted with AES-256-GCM.</span>
+      </div>
+      {act.err && <p className="error">{act.err}</p>}{act.msg && <p className="ok">{act.msg}</p>}
+      <table className="roster">
+        <thead><tr><th>Backup</th><th>Created</th><th className="num">Size</th><th /></tr></thead>
+        <tbody>{list.map((b) => (
+          <tr key={b.name}><td>{b.name}</td><td>{fmtTime(b.createdAt)}</td><td className="num">{kb(b.size)}</td>
+            <td className="right"><button className="ghost small" onClick={() => restore(b.name)}>Restore</button></td></tr>
+        ))}
+        {list.length === 0 && <tr><td colSpan="4" className="muted">No backups yet.</td></tr>}</tbody>
       </table>
     </>
   );

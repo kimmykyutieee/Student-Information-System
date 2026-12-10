@@ -7,8 +7,9 @@ import { StatusBar } from 'expo-status-bar';
 import { api, setToken } from './src/api';
 
 const palette = (dark) => dark
-  ? { bg: '#0f1a21', card: '#17262f', ink: '#e6eef2', muted: '#9db0bb', line: '#2b3f4b', accent: '#54b6bd', onAccent: '#08262a', danger: '#ff8f8f', ok: '#7bd69b' }
-  : { bg: '#e9eef1', card: '#ffffff', ink: '#12232e', muted: '#5a6b76', line: '#cfd8de', accent: '#0f5c63', onAccent: '#ffffff', danger: '#a32626', ok: '#1d6b3a' };
+  ? { bg: '#0f1a21', card: '#17262f', ink: '#e6eef2', muted: '#9db0bb', line: '#2b3f4b', accent: '#54b6bd', onAccent: '#08262a', danger: '#ff8f8f', ok: '#7bd69b', warn: '#f0c36a', warnBg: '#3a2f12' }
+  : { bg: '#e9eef1', card: '#ffffff', ink: '#12232e', muted: '#5a6b76', line: '#cfd8de', accent: '#0f5c63', onAccent: '#ffffff', danger: '#a32626', ok: '#1d6b3a', warn: '#8a5a00', warnBg: '#fff3d6' };
+const ROLE_LABEL = { admin: 'Administrator', staff: 'Staff', student: 'Student' };
 const grade = (g) => (g === null || g === undefined ? '—' : Number(g).toFixed(2));
 
 export default function App() {
@@ -26,11 +27,11 @@ export default function App() {
           <View style={st.top}>
             <View style={{ flex: 1 }}>
               <Text style={st.brand}>Student Portal</Text>
-              <Text style={st.muted}>{me.student ? `${me.student.firstName} ${me.student.lastName}` : me.user.username} · {me.user.role === 'admin' ? 'Administrator' : 'Student'}</Text>
+              <Text style={st.muted}>{me.student ? `${me.student.firstName} ${me.student.lastName}` : me.user.username} · {ROLE_LABEL[me.user.role] || me.user.role}</Text>
             </View>
             <TouchableOpacity style={st.ghost} onPress={logout} accessibilityLabel="Log out"><Text style={st.ghostText}>Log out</Text></TouchableOpacity>
           </View>
-          {me.user.role === 'admin' ? <Admin c={c} st={st} /> : <StudentHome c={c} st={st} />}
+          {me.user.role === 'student' ? <StudentHome c={c} st={st} /> : <Admin c={c} st={st} role={me.user.role} />}
         </>
       )}
     </View>
@@ -54,7 +55,7 @@ function Login({ c, st, onDone }) {
   return (
     <ScrollView contentContainerStyle={st.loginWrap} keyboardShouldPersistTaps="handled">
       <Text style={st.h1}>Student Portal</Text>
-      <Text style={[st.muted, { marginBottom: 16 }]}>Sign in to see your records. Administrators sign in here too.</Text>
+      <Text style={[st.muted, { marginBottom: 16 }]}>Sign in to see your records. Staff and administrators sign in here too.</Text>
       <Text style={st.label}>Username</Text>
       <TextInput style={st.input} value={username} onChangeText={setU} autoCapitalize="none" autoCorrect={false} maxLength={20} accessibilityLabel="Username" />
       <Text style={st.label}>Password</Text>
@@ -104,19 +105,45 @@ function StudentHome({ c, st }) {
   );
 }
 
-function Admin({ c, st }) {
+function Admin({ c, st, role }) {
   const [tab, setTab] = useState('students');
   const [open, setOpen] = useState(null);
+  const isAdmin = role === 'admin';
+  const tabs = isAdmin ? [['students', 'Students'], ['audit', 'Audit log']] : [['students', 'Students']];
   return (
     <View style={{ flex: 1 }}>
+      {isAdmin && <AlertBanner st={st} c={c} onReview={() => { setTab('audit'); setOpen(null); }} />}
       <View style={st.tabs}>
-        {[['students', 'Students'], ['audit', 'Audit log']].map(([k, l]) => (
+        {tabs.map(([k, l]) => (
           <TouchableOpacity key={k} style={[st.tab, tab === k && st.tabOn]} onPress={() => { setTab(k); setOpen(null); }} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
             <Text style={[st.tabText, tab === k && st.tabTextOn]}>{l}</Text>
           </TouchableOpacity>
         ))}
       </View>
-      {tab === 'audit' ? <Audit c={c} st={st} /> : open ? <StudentDetail c={c} st={st} id={open} onBack={() => setOpen(null)} /> : <Students c={c} st={st} onOpen={setOpen} />}
+      {isAdmin && tab === 'audit' ? <Audit c={c} st={st} /> : open ? <StudentDetail c={c} st={st} id={open} onBack={() => setOpen(null)} /> : <Students c={c} st={st} onOpen={setOpen} />}
+    </View>
+  );
+}
+
+// Intrusion alert: checks every 20 seconds for new security alerts.
+function AlertBanner({ c, st, onReview }) {
+  const [since, setSince] = useState(0);
+  const [info, setInfo] = useState(null);
+  useEffect(() => {
+    let live = true;
+    const poll = () => api('GET', `/admin/alerts?since=${since}`).then((r) => live && setInfo(r)).catch(() => {});
+    poll();
+    const t = setInterval(poll, 20000);
+    return () => { live = false; clearInterval(t); };
+  }, [since]);
+  if (!info || info.count === 0) return null;
+  return (
+    <View style={st.alert} accessibilityRole="alert">
+      <Text style={st.alertText}>⚠ {info.count} security alert{info.count > 1 ? 's' : ''}: {info.latest[0]?.action}</Text>
+      <View style={st.rowPlain}>
+        <TouchableOpacity style={st.ghost} onPress={() => { setSince(Date.now()); onReview(); }}><Text style={st.ghostText}>Review</Text></TouchableOpacity>
+        <TouchableOpacity style={st.ghost} onPress={() => setSince(Date.now())}><Text style={st.ghostText}>Dismiss</Text></TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -263,5 +290,7 @@ const makeStyles = (c) => StyleSheet.create({
   gwaNum: { fontSize: 52, fontWeight: '700', color: c.accent, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: c.line },
   tab: { flex: 1, paddingVertical: 12, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: 'transparent' },
+  alert: { backgroundColor: c.warnBg, borderBottomWidth: 1, borderBottomColor: c.warn, padding: 12 },
+  alertText: { color: c.warn, fontWeight: '700' },
   tabOn: { borderBottomColor: c.accent }, tabText: { color: c.muted, fontWeight: '600' }, tabTextOn: { color: c.ink },
 });

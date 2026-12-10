@@ -1,12 +1,13 @@
 // SQLite database (built into Node 22.13+, no native build needed).
 import { DatabaseSync } from 'node:sqlite';
+import { encryptText } from './security.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('admin','student')),
+  role TEXT NOT NULL CHECK (role IN ('admin','staff','student')),
   failed_attempts INTEGER NOT NULL DEFAULT 0,
   locked_until INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
@@ -19,7 +20,7 @@ CREATE TABLE IF NOT EXISTS students (
   last_name TEXT NOT NULL,
   course TEXT NOT NULL,
   year_level INTEGER NOT NULL CHECK (year_level BETWEEN 1 AND 6),
-  email TEXT NOT NULL DEFAULT ''
+  email TEXT NOT NULL DEFAULT ''   -- AES-256-GCM ciphertext (enc:...)
 );
 CREATE TABLE IF NOT EXISTS subjects (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -47,9 +48,24 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 `;
 
+export const USERS_SQL = SCHEMA.match(/CREATE TABLE IF NOT EXISTS users \([\s\S]*?\n\);/)[0];
+
+// Upgrades a database made by an older version: adds the staff role and encrypts old plaintext emails.
+function migrate(db) {
+  const users = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'users'").get();
+  if (users && !users.sql.includes("'staff'")) {
+    db.exec('PRAGMA foreign_keys = OFF; BEGIN;');
+    db.exec(USERS_SQL.replace('IF NOT EXISTS users', 'users_new'));
+    db.exec('INSERT INTO users_new SELECT * FROM users; DROP TABLE users; ALTER TABLE users_new RENAME TO users; COMMIT; PRAGMA foreign_keys = ON;');
+  }
+  const plain = db.prepare("SELECT id, email FROM students WHERE email <> '' AND email NOT LIKE 'enc:%'").all();
+  for (const r of plain) db.prepare('UPDATE students SET email = ? WHERE id = ?').run(encryptText(r.email), r.id);
+}
+
 export function openDb(path = process.env.SIS_DB || 'sis.db') {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  migrate(db);
   return db;
 }

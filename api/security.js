@@ -1,6 +1,11 @@
-// Password hashing (scrypt + random salt), password rules, tokens, audit log.
+// Password hashing (scrypt + random salt), password rules, tokens, AES encryption, audit log.
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import jwt from 'jsonwebtoken';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 export const MAX_ATTEMPTS = 5;
 export const LOCK_MS = 15 * 60 * 1000;
@@ -39,6 +44,36 @@ export function passwordProblems(password, username = '') {
   if (/\s/.test(pw)) p.push('no spaces');
   if (u.length >= 3 && pw.toLowerCase().includes(u)) p.push('not contain the username');
   return p;
+}
+
+// ---------- AES-256-GCM encryption for sensitive data at rest ----------
+// Key comes from SIS_DATA_KEY (64 hex chars). Otherwise one is created once in api/data.key.
+// Losing the key means encrypted emails and backups cannot be read.
+function loadKey() {
+  const env = process.env.SIS_DATA_KEY;
+  if (env && /^[0-9a-fA-F]{64}$/.test(env)) return Buffer.from(env, 'hex');
+  const file = process.env.SIS_KEY_FILE || path.join(HERE, 'data.key');
+  if (!fs.existsSync(file)) fs.writeFileSync(file, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
+  return Buffer.from(fs.readFileSync(file, 'utf8').trim(), 'hex');
+}
+const DATA_KEY = loadKey();
+
+export function encryptBuffer(buf) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', DATA_KEY, iv);
+  const enc = Buffer.concat([c.update(buf), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), enc]); // [12 iv][16 tag][data]
+}
+export function decryptBuffer(buf) {
+  const d = crypto.createDecipheriv('aes-256-gcm', DATA_KEY, buf.subarray(0, 12));
+  d.setAuthTag(buf.subarray(12, 28));
+  return Buffer.concat([d.update(buf.subarray(28)), d.final()]); // throws if the data was altered
+}
+// Text fields are stored as "enc:<base64>". Empty stays empty.
+export const encryptText = (t) => (t ? 'enc:' + encryptBuffer(Buffer.from(String(t), 'utf8')).toString('base64') : '');
+export function decryptText(v) {
+  if (!v || !String(v).startsWith('enc:')) return v || '';
+  try { return decryptBuffer(Buffer.from(String(v).slice(4), 'base64')).toString('utf8'); } catch { return '[unreadable]'; }
 }
 
 export const signToken = (user) => jwt.sign({ sub: user.id, role: user.role }, SECRET, { expiresIn: TOKEN_TTL });

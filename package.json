@@ -1,0 +1,13 @@
+{
+  "name": "student-information-system",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node run.js",
+    "web": "node run.js --no-mobile",
+    "mobile": "node run.js --no-web",
+    "reset-db": "node run.js --reset",
+    "test": "npm --prefix api test"
+  }
+}

@@ -3,12 +3,16 @@
   "version": "1.0.0",
   "main": "index.js",
   "private": true,
-  "scripts": { "start": "expo start", "android": "expo start --android" },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android"
+  },
   "dependencies": {
     "expo": "^58.0.0",
     "expo-secure-store": "~58.0.4",
     "expo-status-bar": "~58.0.6",
     "react": "19.3.0",
-    "react-native": "0.88.2"
+    "react-native": "0.88.2",
+    "expo-constants": "~58.0.16"
   }
 }

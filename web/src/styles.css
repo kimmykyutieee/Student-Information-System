@@ -47,3 +47,5 @@ th { font-size: .85rem; color: var(--muted); font-weight: 600; } tr:last-child t
 .gradeIn { width: 5rem; text-align: right; }
 tr.alert td { background: var(--warn-bg); color: var(--warn); } tr.warn td:nth-child(3) { font-weight: 600; }
 @media (prefers-reduced-motion: no-preference) { button { transition: background-color .12s; } }
+.alertBanner { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); border-radius: 10px; padding: .75rem 1rem; margin-bottom: 1rem; }
+.alertBanner .muted { color: var(--warn); opacity: .85; }

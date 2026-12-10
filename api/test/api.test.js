@@ -1,8 +1,16 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDb } from '../db.js';
-import { createApp } from '../app.js';
-import * as S from '../security.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+// Keep test keys and backups out of the project folder.
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sis-test-'));
+process.env.SIS_KEY_FILE = path.join(TMP, 'data.key');
+process.env.SIS_BACKUP_DIR = path.join(TMP, 'backups');
+const { openDb } = await import('../db.js');
+const { createApp } = await import('../app.js');
+const S = await import('../security.js');
 
 let server, base, db;
 const call = async (method, path, { token, body } = {}) => {
@@ -19,7 +27,8 @@ before(async () => {
   db = openDb(':memory:');
   const mk = (u, p, role) => Number(db.prepare('INSERT INTO users (username,password_hash,role,created_at) VALUES (?,?,?,?)').run(u, S.hashPassword(p), role, Date.now()).lastInsertRowid);
   mk('admin', 'Admin#2026', 'admin');
-  const stu = (u, p, no, f, l) => Number(db.prepare('INSERT INTO students (user_id,student_no,first_name,last_name,course,year_level) VALUES (?,?,?,?,?,?)').run(mk(u, p, 'student'), no, f, l, 'BSIT', 3).lastInsertRowid);
+  mk('staff01', 'Staff#2026', 'staff');
+  const stu = (u, p, no, f, l) => Number(db.prepare('INSERT INTO students (user_id,student_no,first_name,last_name,course,year_level,email) VALUES (?,?,?,?,?,?,?)').run(mk(u, p, 'student'), no, f, l, 'BSIT', 3, S.encryptText(`${u}@example.com`)).lastInsertRowid);
   const maria = stu('maria01', 'Maria#2026', '2026-00001', 'Maria', 'Santos');
   const juan = stu('juan02', 'Juan#2026x', '2026-00002', 'Juan', 'Cruz');
   const sub = Number(db.prepare("INSERT INTO subjects (code,title,units) VALUES ('IT311','IAS',3)").run().lastInsertRowid);
@@ -27,10 +36,10 @@ before(async () => {
   db.prepare("INSERT INTO enrollments (student_id,subject_id,term,grade) VALUES (?,?,?,?)").run(maria, sub, '2026-2027 1st', 1.0);
   db.prepare("INSERT INTO enrollments (student_id,subject_id,term,grade) VALUES (?,?,?,?)").run(maria, sub2, '2026-2027 1st', 2.0);
   db.prepare("INSERT INTO enrollments (student_id,subject_id,term,grade) VALUES (?,?,?,?)").run(juan, sub, '2026-2027 1st', 5.0);
-  server = createApp(db).listen(0);
+  server = createApp(db, { ipMaxFails: 1000 }).listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => server.close());
+after(() => { server.close(); fs.rmSync(TMP, { recursive: true, force: true }); });
 
 test('passwords are stored salted and hashed', () => {
   const rows = db.prepare('SELECT password_hash FROM users').all();
@@ -97,6 +106,7 @@ test('SQL injection in search and login does not break anything', async () => {
   assert.equal(r.body.length, 0);
   assert.equal((await login("' OR '1'='1", 'x')).status, 401);
   assert.ok(db.prepare('SELECT COUNT(*) AS n FROM users').get().n >= 3);
+  assert.ok(db.prepare("SELECT 1 FROM audit_log WHERE action = 'INTRUSION_ALERT'").get(), 'injection attempt raised an alert');
 });
 
 test('grade changes are validated and logged with old and new value', async () => {
@@ -131,6 +141,63 @@ test('password change needs the current password and enforces the rules', async 
   assert.equal((await call('POST', '/api/me/password', { token: t, body: { current: 'Maria#2026', next: 'Newpass#2026' } })).status, 200);
   assert.equal((await login('maria01', 'Maria#2026')).status, 401);
   assert.equal((await login('maria01', 'Newpass#2026')).status, 200);
+});
+
+test('staff role: can encode grades and enroll, blocked from admin-only actions', async () => {
+  const t = (await login('staff01', 'Staff#2026')).body.token;
+  assert.equal((await call('GET', '/api/me', { token: t })).body.user.role, 'staff');
+  assert.equal((await call('GET', '/api/admin/students', { token: t })).status, 200);
+  assert.equal((await call('PUT', '/api/admin/enrollments/2/grade', { token: t, body: { grade: 1.75 } })).status, 200);
+  for (const [m, p, b] of [['GET', '/api/admin/audit'], ['GET', '/api/admin/backups'], ['POST', '/api/admin/backups'], ['GET', '/api/admin/staff'],
+    ['DELETE', '/api/admin/students/1'], ['POST', '/api/admin/students/1/reset-password', { password: 'Hack#12345' }], ['POST', '/api/admin/subjects', { code: 'X1', title: 'X', units: 1 }]]) {
+    assert.equal((await call(m, p, { token: t, body: b })).status, 403, `${m} ${p}`);
+  }
+  const a = (await login('admin', 'Admin#2026')).body.token;
+  const made = await call('POST', '/api/admin/staff', { token: a, body: { username: 'reg_ana', password: 'Regis#2026' } });
+  assert.equal(made.status, 201);
+  assert.equal((await login('reg_ana', 'Regis#2026')).status, 200);
+  assert.ok((await call('GET', '/api/admin/staff', { token: a })).body.some((x) => x.username === 'reg_ana'));
+});
+
+test('emails are AES-256-GCM encrypted in the database and readable through the API', async () => {
+  const raw = db.prepare('SELECT email FROM students WHERE student_no = ?').get('2026-00001').email;
+  assert.match(raw, /^enc:/);
+  assert.ok(!raw.includes('maria01'));
+  const t = (await login('admin', 'Admin#2026')).body.token;
+  const r = await call('GET', '/api/admin/students/1/enrollments', { token: t });
+  assert.equal(r.body.student.email, 'maria01@example.com');
+  assert.notEqual(S.encryptText('same'), S.encryptText('same')); // random IV each time
+});
+
+test('backup is encrypted, restore brings data back, tampered backup is refused', async () => {
+  const t = (await login('admin', 'Admin#2026')).body.token;
+  const made = await call('POST', '/api/admin/backups', { token: t });
+  assert.equal(made.status, 201);
+  const file = path.join(process.env.SIS_BACKUP_DIR, made.body.name);
+  assert.ok(!fs.readFileSync(file).includes(Buffer.from('SQLite format')), 'backup file is not plain SQLite');
+  const before = db.prepare('SELECT grade FROM enrollments WHERE id = 1').get().grade;
+  db.prepare('UPDATE enrollments SET grade = 5 WHERE id = 1').run();
+  assert.equal((await call('POST', `/api/admin/backups/${made.body.name}/restore`, { token: t })).status, 200);
+  assert.equal(db.prepare('SELECT grade FROM enrollments WHERE id = 1').get().grade, before);
+  assert.ok((await call('GET', '/api/admin/backups', { token: t })).body.some((b) => b.name === made.body.name));
+  const bytes = fs.readFileSync(file); bytes[40] ^= 0xff; fs.writeFileSync(file, bytes);
+  assert.equal((await call('POST', `/api/admin/backups/${made.body.name}/restore`, { token: t })).status, 400);
+  assert.equal((await call('POST', '/api/admin/backups/..%2Fsis.db/restore', { token: t })).status, 400);
+  assert.equal((await call('GET', '/api/admin/audit/verify', { token: t })).body.ok, true); // restore keeps the audit log
+});
+
+test('intrusion alert: brute force from one device is blocked and reported', async () => {
+  const strict = createApp(db, { ipMaxFails: 3 }).listen(0);
+  const url = `http://127.0.0.1:${strict.address().port}/api/login`;
+  const post = (u, p) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: p }) });
+  try {
+    for (const u of ['nobody1', 'nobody2', 'nobody3']) assert.equal((await post(u, 'x')).status, 401);
+    assert.equal((await post('admin', 'Admin#2026')).status, 429); // even the right password is refused from that device
+  } finally { strict.close(); }
+  const t = (await login('admin', 'Admin#2026')).body.token;
+  const alerts = (await call('GET', '/api/admin/alerts', { token: t })).body;
+  assert.ok(alerts.count > 0);
+  assert.ok(alerts.latest.some((a) => a.action === 'INTRUSION_ALERT' && a.details.includes('brute-force')));
 });
 
 test('deleted accounts lose access immediately and audit chain detects tampering', async () => {
