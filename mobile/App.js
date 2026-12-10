@@ -1,0 +1,267 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  View, Text, TextInput, TouchableOpacity, ScrollView, FlatList, StyleSheet, Alert,
+  ActivityIndicator, Platform, StatusBar as RNStatusBar, useColorScheme,
+} from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { api, setToken } from './src/api';
+
+const palette = (dark) => dark
+  ? { bg: '#0f1a21', card: '#17262f', ink: '#e6eef2', muted: '#9db0bb', line: '#2b3f4b', accent: '#54b6bd', onAccent: '#08262a', danger: '#ff8f8f', ok: '#7bd69b' }
+  : { bg: '#e9eef1', card: '#ffffff', ink: '#12232e', muted: '#5a6b76', line: '#cfd8de', accent: '#0f5c63', onAccent: '#ffffff', danger: '#a32626', ok: '#1d6b3a' };
+const grade = (g) => (g === null || g === undefined ? '—' : Number(g).toFixed(2));
+
+export default function App() {
+  const dark = useColorScheme() === 'dark';
+  const c = palette(dark);
+  const st = makeStyles(c);
+  const [me, setMe] = useState(null);
+
+  const logout = () => { setToken(null); setMe(null); };
+  return (
+    <View style={st.root}>
+      <StatusBar style={dark ? 'light' : 'dark'} />
+      {!me ? <Login c={c} st={st} onDone={setMe} /> : (
+        <>
+          <View style={st.top}>
+            <View style={{ flex: 1 }}>
+              <Text style={st.brand}>Student Portal</Text>
+              <Text style={st.muted}>{me.student ? `${me.student.firstName} ${me.student.lastName}` : me.user.username} · {me.user.role === 'admin' ? 'Administrator' : 'Student'}</Text>
+            </View>
+            <TouchableOpacity style={st.ghost} onPress={logout} accessibilityLabel="Log out"><Text style={st.ghostText}>Log out</Text></TouchableOpacity>
+          </View>
+          {me.user.role === 'admin' ? <Admin c={c} st={st} /> : <StudentHome c={c} st={st} />}
+        </>
+      )}
+    </View>
+  );
+}
+
+function Login({ c, st, onDone }) {
+  const [username, setU] = useState('');
+  const [password, setP] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setError(''); setBusy(true);
+    try {
+      const r = await api('POST', '/login', { username, password });
+      setToken(r.token);
+      onDone(await api('GET', '/me'));
+    } catch (e) { setError(e.message); setP(''); }
+    finally { setBusy(false); }
+  };
+  return (
+    <ScrollView contentContainerStyle={st.loginWrap} keyboardShouldPersistTaps="handled">
+      <Text style={st.h1}>Student Portal</Text>
+      <Text style={[st.muted, { marginBottom: 16 }]}>Sign in to see your records. Administrators sign in here too.</Text>
+      <Text style={st.label}>Username</Text>
+      <TextInput style={st.input} value={username} onChangeText={setU} autoCapitalize="none" autoCorrect={false} maxLength={20} accessibilityLabel="Username" />
+      <Text style={st.label}>Password</Text>
+      <TextInput style={st.input} value={password} onChangeText={setP} secureTextEntry autoCapitalize="none" maxLength={64} accessibilityLabel="Password" onSubmitEditing={submit} />
+      {!!error && <Text style={st.error}>{error}</Text>}
+      <TouchableOpacity style={[st.primary, (busy || !username || !password) && st.disabled]} disabled={busy || !username || !password} onPress={submit}>
+        {busy ? <ActivityIndicator color={c.onAccent} /> : <Text style={st.primaryText}>Sign in</Text>}
+      </TouchableOpacity>
+    </ScrollView>
+  );
+}
+
+function StudentHome({ c, st }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const load = useCallback(() => api('GET', '/student/enrollments').then(setData).catch((e) => setError(e.message)), []);
+  useEffect(() => { load(); }, [load]);
+  if (error) return <Text style={[st.error, st.pad]}>{error}</Text>;
+  if (!data) return <ActivityIndicator style={{ marginTop: 40 }} color={c.accent} />;
+  const s = data.student;
+  const terms = [...new Set(data.enrollments.map((e) => e.term))];
+  return (
+    <ScrollView contentContainerStyle={st.pad}>
+      <Text style={st.h1}>{s.firstName} {s.lastName}</Text>
+      <Text style={st.muted}>{s.studentNo} · {s.course}, year {s.yearLevel}</Text>
+      <View style={st.gwaBox}>
+        <Text style={st.gwaNum}>{data.gwa === null ? '—' : data.gwa.toFixed(2)}</Text>
+        <Text style={st.muted}>General weighted average</Text>
+      </View>
+      {terms.length === 0 && <Text style={st.muted}>You are not enrolled in any subjects yet.</Text>}
+      {terms.map((t) => (
+        <View key={t} style={st.card}>
+          <Text style={st.h2}>{t} term</Text>
+          {data.enrollments.filter((e) => e.term === t).map((r) => (
+            <View key={r.id} style={st.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={st.strong}>{r.code}</Text>
+                <Text style={st.muted}>{r.title} · {r.units} units</Text>
+              </View>
+              <Text style={[st.gradeText, r.grade >= 3.01 && { color: c.danger }]}>{grade(r.grade)}</Text>
+            </View>
+          ))}
+        </View>
+      ))}
+      <TouchableOpacity style={st.ghost} onPress={load}><Text style={st.ghostText}>Refresh</Text></TouchableOpacity>
+    </ScrollView>
+  );
+}
+
+function Admin({ c, st }) {
+  const [tab, setTab] = useState('students');
+  const [open, setOpen] = useState(null);
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={st.tabs}>
+        {[['students', 'Students'], ['audit', 'Audit log']].map(([k, l]) => (
+          <TouchableOpacity key={k} style={[st.tab, tab === k && st.tabOn]} onPress={() => { setTab(k); setOpen(null); }} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
+            <Text style={[st.tabText, tab === k && st.tabTextOn]}>{l}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {tab === 'audit' ? <Audit c={c} st={st} /> : open ? <StudentDetail c={c} st={st} id={open} onBack={() => setOpen(null)} /> : <Students c={c} st={st} onOpen={setOpen} />}
+    </View>
+  );
+}
+
+function Students({ c, st, onOpen }) {
+  const [q, setQ] = useState('');
+  const [list, setList] = useState([]);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => api('GET', '/admin/students?q=' + encodeURIComponent(q)).then((r) => { setList(r); setError(''); }).catch((e) => setError(e.message)), 250);
+    return () => clearTimeout(t);
+  }, [q]);
+  return (
+    <View style={{ flex: 1 }}>
+      <TextInput style={[st.input, st.pad2]} placeholder="Search name or student no." placeholderTextColor={c.muted} value={q} onChangeText={setQ} autoCapitalize="none" accessibilityLabel="Search students" />
+      {!!error && <Text style={[st.error, st.pad2]}>{error}</Text>}
+      <FlatList data={list} keyExtractor={(s) => String(s.id)} contentContainerStyle={st.pad2}
+        ListEmptyComponent={<Text style={st.muted}>No students found.</Text>}
+        renderItem={({ item }) => (
+          <TouchableOpacity style={st.card} onPress={() => onOpen(item.id)}>
+            <Text style={st.strong}>{item.lastName}, {item.firstName}{item.locked ? '  🔒' : ''}</Text>
+            <Text style={st.muted}>{item.studentNo} · {item.course}, year {item.yearLevel}</Text>
+          </TouchableOpacity>
+        )} />
+    </View>
+  );
+}
+
+function StudentDetail({ c, st, id, onBack }) {
+  const [data, setData] = useState(null);
+  const [subjects, setSubjects] = useState([]);
+  const [term, setTerm] = useState('2026-2027 1st');
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const load = useCallback(async () => {
+    setData(await api('GET', `/admin/students/${id}/enrollments`));
+    setSubjects(await api('GET', '/admin/subjects'));
+  }, [id]);
+  useEffect(() => { load().catch((e) => setErr(e.message)); }, [load]);
+  const doit = async (fn, ok) => { setErr(''); setMsg(''); try { await fn(); setMsg(ok); await load(); } catch (e) { setErr(e.message); } };
+  const ask = (title, text, fn) => Alert.alert(title, text, [{ text: 'Cancel', style: 'cancel' }, { text: 'Yes', style: 'destructive', onPress: fn }]);
+  if (!data) return <ActivityIndicator style={{ marginTop: 40 }} color={c.accent} />;
+  const s = data.student;
+  return (
+    <ScrollView contentContainerStyle={st.pad} keyboardShouldPersistTaps="handled">
+      <TouchableOpacity onPress={onBack}><Text style={[st.link]}>← All students</Text></TouchableOpacity>
+      <Text style={st.h1}>{s.firstName} {s.lastName}</Text>
+      <Text style={st.muted}>{s.studentNo} · {s.course}, year {s.yearLevel}</Text>
+      {!!err && <Text style={st.error}>{err}</Text>}{!!msg && <Text style={st.okText}>{msg}</Text>}
+      <View style={st.card}>
+        <Text style={st.h2}>Enrollments and grades</Text>
+        {data.enrollments.length === 0 && <Text style={st.muted}>Not enrolled in anything yet.</Text>}
+        {data.enrollments.map((e) => (
+          <GradeRow key={e.id} st={st} c={c} e={e}
+            onSave={(g) => doit(() => api('PUT', `/admin/enrollments/${e.id}/grade`, { grade: g }), 'Grade saved and logged.')}
+            onRemove={() => ask('Remove subject', `Remove ${e.code}?`, () => doit(() => api('DELETE', `/admin/enrollments/${e.id}`), 'Removed.'))} />
+        ))}
+      </View>
+      <View style={st.card}>
+        <Text style={st.h2}>Enroll in a subject</Text>
+        <Text style={st.label}>Term</Text>
+        <TextInput style={st.input} value={term} onChangeText={setTerm} />
+        {subjects.map((x) => (
+          <TouchableOpacity key={x.id} style={st.row} onPress={() => doit(() => api('POST', '/admin/enrollments', { studentId: s.id, subjectId: x.id, term }), `Enrolled in ${x.code}.`)}>
+            <Text style={[st.strong, { flex: 1 }]}>{x.code} <Text style={st.muted}>{x.title}</Text></Text>
+            <Text style={st.link}>Enroll</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      <View style={st.card}>
+        <TouchableOpacity style={st.ghost} onPress={() => doit(() => api('POST', `/admin/students/${s.id}/unlock`), 'Account unlocked.')}><Text style={st.ghostText}>Unlock account</Text></TouchableOpacity>
+      </View>
+    </ScrollView>
+  );
+}
+
+function GradeRow({ st, c, e, onSave, onRemove }) {
+  const [v, setV] = useState(e.grade === null ? '' : String(e.grade));
+  useEffect(() => setV(e.grade === null ? '' : String(e.grade)), [e.grade]);
+  const changed = v !== (e.grade === null ? '' : String(e.grade));
+  return (
+    <View style={st.row}>
+      <View style={{ flex: 1 }}>
+        <Text style={st.strong}>{e.code}</Text>
+        <Text style={st.muted}>{e.term}</Text>
+      </View>
+      <TextInput style={[st.input, st.gradeIn]} value={v} onChangeText={setV} keyboardType="decimal-pad" accessibilityLabel={`Grade for ${e.code}`} />
+      <TouchableOpacity style={[st.small, !changed && st.disabled]} disabled={!changed} onPress={() => onSave(v.trim() === '' ? null : Number(v))}><Text style={st.primaryText}>Save</Text></TouchableOpacity>
+      <TouchableOpacity onPress={onRemove} accessibilityLabel={`Remove ${e.code}`}><Text style={[st.link, { color: c.danger, paddingLeft: 8 }]}>✕</Text></TouchableOpacity>
+    </View>
+  );
+}
+
+function Audit({ c, st }) {
+  const [rows, setRows] = useState([]);
+  const [alertsOnly, setAlertsOnly] = useState(false);
+  const [chain, setChain] = useState('');
+  useEffect(() => { api('GET', `/admin/audit?limit=100${alertsOnly ? '&alerts=1' : ''}`).then(setRows).catch(() => {}); }, [alertsOnly]);
+  return (
+    <FlatList data={rows} keyExtractor={(r) => String(r.id)} contentContainerStyle={st.pad2}
+      ListHeaderComponent={
+        <View style={{ marginBottom: 8 }}>
+          <View style={st.rowPlain}>
+            <TouchableOpacity style={st.ghost} onPress={() => setAlertsOnly(!alertsOnly)}><Text style={st.ghostText}>{alertsOnly ? 'Showing alerts' : 'Show alerts only'}</Text></TouchableOpacity>
+            <TouchableOpacity style={st.ghost} onPress={async () => { const r = await api('GET', '/admin/audit/verify'); setChain(r.ok ? `Log intact (${r.count} entries)` : `Tampering at entry ${r.badId}`); }}><Text style={st.ghostText}>Verify integrity</Text></TouchableOpacity>
+          </View>
+          {!!chain && <Text style={chain.startsWith('Log') ? st.okText : st.error}>{chain}</Text>}
+        </View>}
+      renderItem={({ item }) => (
+        <View style={[st.card, item.severity === 'alert' && { borderColor: c.danger }]}>
+          <Text style={st.strong}>{item.action} <Text style={st.muted}>· {item.actor}</Text></Text>
+          <Text style={st.muted}>{item.details}</Text>
+          <Text style={st.hint}>{new Date(item.ts).toLocaleString()}</Text>
+        </View>
+      )} />
+  );
+}
+
+const makeStyles = (c) => StyleSheet.create({
+  root: { flex: 1, backgroundColor: c.bg, paddingTop: Platform.OS === 'android' ? RNStatusBar.currentHeight || 24 : 44 },
+  top: { flexDirection: 'row', alignItems: 'center', padding: 14, borderBottomWidth: 2, borderBottomColor: c.ink, gap: 8 },
+  brand: { fontSize: 18, fontWeight: '700', color: c.ink, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
+  h1: { fontSize: 26, fontWeight: '700', color: c.ink, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
+  h2: { fontSize: 18, fontWeight: '700', color: c.ink, marginBottom: 8, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
+  muted: { color: c.muted, fontSize: 14 }, hint: { color: c.muted, fontSize: 12, marginBottom: 6 },
+  strong: { color: c.ink, fontWeight: '600', fontSize: 16 },
+  label: { color: c.ink, fontWeight: '600', marginTop: 12, marginBottom: 4 },
+  input: { backgroundColor: c.card, color: c.ink, borderWidth: 1, borderColor: c.line, borderRadius: 8, padding: 12, fontSize: 16 },
+  error: { color: c.danger, fontWeight: '600', marginVertical: 8 }, okText: { color: c.ok, fontWeight: '600', marginVertical: 8 },
+  loginWrap: { padding: 24, paddingTop: 48 },
+  primary: { backgroundColor: c.accent, borderRadius: 8, padding: 14, alignItems: 'center', marginTop: 20 },
+  primaryText: { color: c.onAccent, fontWeight: '700', fontSize: 15 },
+  small: { backgroundColor: c.accent, borderRadius: 6, paddingVertical: 8, paddingHorizontal: 12, marginLeft: 8 },
+  disabled: { opacity: 0.4 },
+  ghost: { borderWidth: 1, borderColor: c.line, borderRadius: 8, paddingVertical: 10, paddingHorizontal: 14, alignSelf: 'flex-start', marginRight: 8, marginTop: 4 },
+  ghostText: { color: c.ink, fontWeight: '600' }, link: { color: c.accent, fontWeight: '700', paddingVertical: 8 },
+  pad: { padding: 16, paddingBottom: 48 }, pad2: { paddingHorizontal: 16, paddingTop: 12 },
+  card: { backgroundColor: c.card, borderWidth: 1, borderColor: c.line, borderRadius: 10, padding: 14, marginTop: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.line },
+  rowPlain: { flexDirection: 'row', flexWrap: 'wrap' },
+  gradeText: { fontSize: 20, fontWeight: '700', color: c.ink, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
+  gradeIn: { width: 76, padding: 8, textAlign: 'right' },
+  gwaBox: { backgroundColor: c.card, borderWidth: 1, borderColor: c.line, borderRadius: 10, padding: 16, marginTop: 16, alignItems: 'flex-start' },
+  gwaNum: { fontSize: 52, fontWeight: '700', color: c.accent, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
+  tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: c.line },
+  tab: { flex: 1, paddingVertical: 12, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: 'transparent' },
+  tabOn: { borderBottomColor: c.accent }, tabText: { color: c.muted, fontWeight: '600' }, tabTextOn: { color: c.ink },
+});

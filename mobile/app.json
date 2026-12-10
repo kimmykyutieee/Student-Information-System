@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Student Portal",
+    "slug": "student-portal",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "plugins": ["expo-secure-store"]
+  }
+}
