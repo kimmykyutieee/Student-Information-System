@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, download } from '../api.js';
+import { Tile, Calendar } from './portal.jsx';
 import {
   SCHOOL, PageHead, Table, Stat, Bars, Notice, Field, Badge, Loading, useAction, go,
   fmtGrade, fmtTime, fmtDate, fullName, remarkClass, statusTone, GRADES, YEARS,
@@ -36,7 +37,7 @@ export function AlertBanner() {
 }
 
 /* ---------------- dashboard ---------------- */
-export function Dashboard({ isAdmin }) {
+export function Dashboard({ isAdmin, name }) {
   const [d, setD] = useState(null);
   const [ann, setAnn] = useState([]);
   const [error, setError] = useState('');
@@ -45,35 +46,59 @@ export function Dashboard({ isAdmin }) {
     api('GET', '/announcements').then(setAnn).catch(() => {});
   }, []);
   if (!d) return <Loading error={error} />;
+  const marks = new Set(ann.map((a) => new Date(a.createdAt).toDateString()));
   return (
     <>
-      <PageHead title="Dashboard" sub={d.term ? `Current term: ${d.term}` : 'No enrollments yet'} />
+      <div className="welcome"><span>Welcome back,</span> <b>{name}</b></div>
       <div className="stats">
         <Stat label="Students" value={d.students} note={`${d.active} active`} tone="accent" />
         <Stat label="Subjects" value={d.subjects} />
         <Stat label="Enrollments this term" value={d.enrollments} />
-        <Stat label="Grades pending" value={d.pendingGrades} tone={d.pendingGrades ? 'warn' : ''} note={d.pendingGrades ? 'to be encoded' : 'all encoded'} />
+        <Stat label="Grades pending" value={d.pendingGrades} tone={d.pendingGrades ? 'warn' : 'ok'} note={d.pendingGrades ? 'to be encoded' : 'all encoded'} />
         {isAdmin && <Stat label="Security alerts (24h)" value={d.alerts24h} tone={d.alerts24h ? 'bad' : 'ok'} />}
+      </div>
+      <div className="dashGrid">
+        <div className="tiles">
+          <Tile to="students" tone="t-blue" icon="people" label="Students" count={d.students} cls="tall" />
+          <Tile to="classes" tone="t-cyan" icon="edit" label="Classes & Grades" />
+          {isAdmin && <Tile to="students/new" tone="t-green" icon="addUser" label="Add Student" />}
+          {isAdmin && <Tile to="subjects" tone="t-purple" icon="book" label="Subjects" count={d.subjects} />}
+          <Tile to="announcements" tone="t-salmon" icon="mega" label="Announcements" count={ann.length} />
+          {isAdmin && <Tile to="staff" tone="t-orange" icon="key" label="Staff Accounts" />}
+          {isAdmin && <Tile to={d.alerts24h ? 'audit/alerts' : 'audit'} tone={d.alerts24h ? 't-red' : 't-slate'} icon="shield" label="Audit Log" count={d.alerts24h || undefined} />}
+          {isAdmin && <Tile to="backup" tone="t-teal" icon="save" label="Backup & Restore" />}
+        </div>
+        <div className="dashSide">
+          <div className="banner">
+            <span>Current term : <b>{d.term || '—'}</b></span>
+            <small>{d.pendingGrades ? `${d.pendingGrades} grades waiting to be encoded` : 'All grades are encoded'} · {d.enrollments} enrollments</small>
+          </div>
+          <Calendar marks={marks} />
+          <section className="pCard">
+            <h2 className="pCardHead">Notice Board</h2>
+            <div className="pCardBody">
+              {ann.length === 0 && <p className="muted">No announcements.</p>}
+              {ann.slice(0, 3).map((a) => <article key={a.id} className="announce"><h3>{a.title}</h3><p className="muted small">{fmtDate(a.createdAt)}</p><p className="preline">{a.body}</p></article>)}
+              {ann.length > 3 && <p className="small"><a href="#/announcements">See all announcements</a></p>}
+            </div>
+          </section>
+        </div>
       </div>
       <div className="twoCol">
         <Bars title="Students by course" data={d.byCourse} />
         <Bars title="Students by year level" data={d.byYear} fmt={(y) => `Year ${y}`} />
       </div>
-      <div className="twoCol">
-        <section className="card">
-          <div className="cardHead"><h2>Announcements</h2><a href="#/announcements" className="small">All</a></div>
-          {ann.length === 0 && <p className="muted">No announcements.</p>}
-          {ann.slice(0, 3).map((a) => <article key={a.id} className="announce"><h3>{a.title}</h3><p className="muted small">{fmtDate(a.createdAt)}</p><p className="preline">{a.body}</p></article>)}
-        </section>
-        {isAdmin && (
-          <section className="card">
-            <div className="cardHead"><h2>Recent activity</h2><a href="#/audit" className="small">Audit log</a></div>
+      {isAdmin && (
+        <section className="pCard">
+          <div className="pCardHead feedHeadRow"><h2>Recent activity</h2><a href="#/audit" className="small">Open audit log</a></div>
+          <div className="pCardBody">
             <ul className="activity">
               {d.recent.map((r) => <li key={r.id} className={`sev-${r.severity}`}><b>{r.action}</b> <span className="muted">{r.actor} · {fmtTime(r.ts)}</span><br /><span className="small">{r.details}</span></li>)}
+              {d.recent.length === 0 && <li className="muted">No activity yet.</li>}
             </ul>
-          </section>
-        )}
-      </div>
+          </div>
+        </section>
+      )}
     </>
   );
 }

@@ -20,10 +20,17 @@ const PATHS = {
   check: 'M19 3h-4.2C14.4 1.8 13.300 1 12 1s-2.400.8-2.800 2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm-2 14-4-4 1.400-1.400L10 14.200l6.600-6.600L18 9l-8 8z',
   menu: 'M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z',
   home: 'M12 3 2 12h3v8h5v-6h4v6h5v-8h3z',
+  people: 'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',
+  book: 'M18 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM6 4h5v8l-2.5-1.5L6 12V4z',
+  shield: 'M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z',
+  save: 'M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4zm-5 16a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm3-10H5V5h10v4z',
+  key: 'M12.65 10A6 6 0 1 0 12.65 14H17v4h4v-4h2v-4H12.65zM7 14a2 2 0 1 1 0-4 2 2 0 0 1 0 4z',
+  addUser: 'M15 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
+  edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
 };
-const Icon = ({ n, size = 24 }) => <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d={PATHS[n]} /></svg>;
+export const Icon = ({ n, size = 24 }) => <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d={PATHS[n]} /></svg>;
 
-const initials = (s) => `${s.firstName[0] || ''}${s.lastName[0] || ''}`.toUpperCase();
+export const initials = (s) => `${s.firstName[0] || ''}${s.lastName[0] || ''}`.toUpperCase();
 const upperName = (s) => `${s.lastName}, ${s.firstName}${s.middleName ? ` ${s.middleName[0]}` : ''}`.toUpperCase();
 
 /* ---------- shell ---------- */
@@ -100,7 +107,7 @@ export function StudentShell({ me, onLogout }) {
   );
 }
 
-function Clock() {
+export function Clock() {
   const [now, setNow] = useState(new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
   const d = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }).toUpperCase();
@@ -109,7 +116,7 @@ function Clock() {
 }
 
 /* ---------- dashboard ---------- */
-const Tile = ({ to, tone, icon, label, count, cls = '' }) => (
+export const Tile = ({ to, tone, icon, label, count, cls = '' }) => (
   <a href={`#/${to}`} className={`tile ${tone} ${cls}`}>
     <span className="tileIcon"><Icon n={icon} size={cls.includes('tall') ? 64 : 56} /></span>
     <span className="tileLabel"><span>{label}</span>{count !== undefined && <b>{count}</b>}</span>
@@ -159,7 +166,7 @@ function Dashboard({ me }) {
   );
 }
 
-function Calendar({ marks }) {
+export function Calendar({ marks }) {
   const [view, setView] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const today = new Date();
   const start = view.getDay();

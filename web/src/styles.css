@@ -254,3 +254,28 @@ textarea { resize: vertical; }
 @media print { .portal { display: block; background: #fff; } .pMain { padding: 0; } .pCard { border: 0; } .pCardBody { padding: 0; } .tile { display: none; } }
 
 .pCardBody > .facts { margin-bottom: 1.25rem; }
+
+/* ================= admin / staff portal (same look as the student portal) ================= */
+.adminPortal { --accent: #1f6fc4; --accent-soft: #dbe9f9; }
+@media (prefers-color-scheme: dark) { .adminPortal { --accent: #6db3f2; --accent-ink: #06223f; --accent-soft: #1b3552; } }
+.pUserName small { display: block; font-size: .7rem; opacity: .75; line-height: 1.1; font-weight: 400; } .pUserName { text-align: left; line-height: 1.15; }
+.pDropHead { margin: 0; padding: .7rem 1rem; border-bottom: 1px solid #e6eaef; font-weight: 600; color: #333; } .pDropHead small { display: block; font-weight: 400; color: #6b7886; }
+.adminPortal .card, .adminPortal .stat { border-color: #dde4ee; border-radius: 4px; }
+.adminPortal .tableWrap:not(.card *) { border-color: #dde4ee; border-radius: 4px; }
+.adminPortal .card > h2:first-child { font: 600 1.05rem var(--sans); padding-bottom: .65rem; margin-bottom: .9rem; border-bottom: 1px solid #e6eaef; }
+.adminPortal .rtable th { background: #f4f6f9; } .adminPortal .rtable tr.clickable:hover { background: #eef3fb; }
+.adminPortal .pageHead h1 { font-size: clamp(1.3rem, 3vw, 1.6rem); }
+.adminPortal .stat.accent { border-left-color: #2a8bd4; }
+.adminPortal .stats { margin-bottom: 1.25rem; }
+.adminPortal .dashGrid { margin-bottom: 1.25rem; }
+.adminPortal .twoCol .card { margin-bottom: 0; } .adminPortal .twoCol { margin-bottom: 1.25rem; }
+.adminPortal .alertBanner { border-radius: 4px; }
+.adminPortal .tile .tileLabel b { background: rgba(255, 255, 255, .25); border-radius: 99px; padding: 0 .55rem; font-size: .95rem; }
+.feedHeadRow { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; } .feedHeadRow h2 { margin: 0; font: inherit; }
+.pCardBody .activity li { background: var(--soft); }
+@media (prefers-color-scheme: dark) {
+  .pDropHead { color: #333; }
+  .adminPortal .card, .adminPortal .stat, .adminPortal .tableWrap:not(.card *) { border-color: var(--line); }
+  .adminPortal .card > h2:first-child { border-color: var(--line); }
+  .adminPortal .rtable th { background: var(--soft); } .adminPortal .rtable tr.clickable:hover { background: var(--soft); }
+}

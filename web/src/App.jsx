@@ -1,15 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { api, setToken, hasToken } from './api.js';
-import { SCHOOL, ROLE_LABEL, useRoute, go, Loading } from './ui.jsx';
-import * as M from './pages/manage.jsx';
+import { SCHOOL, go, Loading } from './ui.jsx';
 import { StudentShell } from './pages/portal.jsx';
-
-// Pages each role can open. The server enforces the same rules; this only builds the menu.
-const MENU = {
-  admin: [['dashboard', 'Dashboard', '▦'], ['students', 'Students', '👥'], ['classes', 'Classes & grades', '✎'], ['subjects', 'Subjects', '📚'],
-    ['announcements', 'Announcements', '📣'], ['staff', 'Staff accounts', '🪪'], ['audit', 'Audit log', '🛡'], ['backup', 'Backup & restore', '💾']],
-  staff: [['dashboard', 'Dashboard', '▦'], ['students', 'Students', '👥'], ['classes', 'Classes & grades', '✎'], ['announcements', 'Announcements', '📣']],
-};
+import { AdminShell } from './pages/admin.jsx';
 
 export default function App() {
   const [me, setMe] = useState(null);
@@ -27,7 +20,7 @@ export default function App() {
   if (checking) return <div className="center"><Loading /></div>;
   if (!me) return <Login onDone={(m) => { setMe(m); go('dashboard'); }} />;
   if (me.user.role === 'student') return <StudentShell me={me} onLogout={logout} />;
-  return <Shell me={me} onLogout={logout} />;
+  return <AdminShell me={me} onLogout={logout} />;
 }
 
 const REMEMBER_KEY = 'sis_remember_user';
@@ -91,57 +84,4 @@ function Login({ onDone }) {
       </div>
     </div>
   );
-}
-
-function Shell({ me, onLogout }) {
-  const route = useRoute();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const role = me.user.role;
-  const items = MENU[role] || [];
-  const page = items.some(([k]) => k === route[0]) ? route[0] : 'dashboard';
-  useEffect(() => setMenuOpen(false), [route.join('/')]);
-  const name = me.student ? `${me.student.firstName} ${me.student.lastName}` : me.user.username;
-  return (
-    <div className={menuOpen ? 'app menuOpen' : 'app'}>
-      <header className="topbar noPrint">
-        <button className="menuBtn" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>☰</button>
-        <a className="brand" href="#/dashboard"><span className="logo small" aria-hidden="true">SIS</span><span>{SCHOOL}</span></a>
-        <div className="userBox">
-          <span className="userName">{name}<small>{ROLE_LABEL[role]}</small></span>
-          <button className="ghost small" onClick={onLogout}>Log out</button>
-        </div>
-      </header>
-      <nav className="sidebar noPrint" aria-label="Main">
-        {items.map(([k, label, icon]) => (
-          <a key={k} href={`#/${k}`} className={page === k ? 'on' : ''} aria-current={page === k ? 'page' : undefined}>
-            <span className="navIcon" aria-hidden="true">{icon}</span>{label}
-          </a>
-        ))}
-        <button className="ghost navLogout" onClick={onLogout}>Log out</button>
-      </nav>
-      <div className="scrim noPrint" onClick={() => setMenuOpen(false)} aria-hidden="true" />
-      <main className="content">
-        {role === 'admin' && <M.AlertBanner />}
-        <ManagePages page={page} sub={route.slice(1)} role={role} />
-      </main>
-    </div>
-  );
-}
-
-function ManagePages({ page, sub, role }) {
-  const isAdmin = role === 'admin';
-  switch (page) {
-    case 'students':
-      if (sub[0] === 'new' && isAdmin) return <M.StudentForm />;
-      if (sub[0] && sub[1] === 'edit' && isAdmin) return <M.StudentForm id={sub[0]} />;
-      if (sub[0]) return <M.StudentDetail id={sub[0]} isAdmin={isAdmin} />;
-      return <M.Students isAdmin={isAdmin} />;
-    case 'classes': return sub[0] ? <M.ClassList subjectId={sub[0]} term={sub[1]} /> : <M.Classes />;
-    case 'subjects': return <M.Subjects />;
-    case 'announcements': return <M.Announcements isAdmin={isAdmin} />;
-    case 'staff': return <M.Staff />;
-    case 'audit': return <M.Audit alertsOnly={sub[0] === 'alerts'} />;
-    case 'backup': return <M.Backup />;
-    default: return <M.Dashboard isAdmin={isAdmin} />;
-  }
 }
