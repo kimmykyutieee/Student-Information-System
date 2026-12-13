@@ -12,12 +12,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const BACKUP_DIR = process.env.SIS_BACKUP_DIR || path.join(HERE, 'backups');
 const NAME_RE = /^sis-\d{8}-\d{6}-\d{3}\.bak$/; // only names we created, so no path tricks
 
-const COPY = [ // restore order matters because of foreign keys
-  ['users', 'id, username, password_hash, role, failed_attempts, locked_until, created_at'],
-  ['subjects', 'id, code, title, units'],
-  ['students', 'id, user_id, student_no, first_name, last_name, course, year_level, email'],
-  ['enrollments', 'id, student_id, subject_id, term, grade'],
-];
+// Restore order matters because of foreign keys. Columns are matched by name, so older backups still restore.
+const TABLES = ['users', 'subjects', 'students', 'enrollments', 'announcements'];
 const tmpFile = () => path.join(os.tmpdir(), `sis-${crypto.randomBytes(6).toString('hex')}.db`);
 
 export function createBackup(db) {
@@ -52,15 +48,19 @@ export function restoreBackup(db, name) {
   fs.writeFileSync(tmp, plain);
   try {
     const check = new DatabaseSync(tmp, { readOnly: true });
-    const ok = COPY.every(([t]) => check.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t));
+    const ok = TABLES.slice(0, 4).every((t) => check.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t));
     check.close();
     if (!ok) return 'Backup is not a valid SIS database.';
     db.prepare('ATTACH DATABASE ? AS bk').run(tmp);
     try {
       db.exec('BEGIN');
       try {
-        for (const [t] of [...COPY].reverse()) db.exec(`DELETE FROM main.${t}`);
-        for (const [t, cols] of COPY) db.exec(`INSERT INTO main.${t} (${cols}) SELECT ${cols} FROM bk.${t}`);
+        for (const t of [...TABLES].reverse()) db.exec(`DELETE FROM main.${t}`);
+        for (const t of TABLES) {
+          const theirs = new Set(db.prepare(`PRAGMA bk.table_info(${t})`).all().map((c) => c.name));
+          const cols = db.prepare(`PRAGMA main.table_info(${t})`).all().map((c) => c.name).filter((c) => theirs.has(c)).join(', ');
+          if (cols) db.exec(`INSERT INTO main.${t} (${cols}) SELECT ${cols} FROM bk.${t}`);
+        }
         db.exec('COMMIT');
       } catch (e) { db.exec('ROLLBACK'); throw e; }
     } finally { db.exec('DETACH DATABASE bk'); }

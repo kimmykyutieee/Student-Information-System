@@ -36,6 +36,13 @@ CREATE TABLE IF NOT EXISTS enrollments (
   grade REAL,
   UNIQUE (student_id, subject_id, term)
 );
+CREATE TABLE IF NOT EXISTS announcements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  author TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts INTEGER NOT NULL,
@@ -57,6 +64,13 @@ function migrate(db) {
     db.exec('PRAGMA foreign_keys = OFF; BEGIN;');
     db.exec(USERS_SQL.replace('IF NOT EXISTS users', 'users_new'));
     db.exec('INSERT INTO users_new SELECT * FROM users; DROP TABLE users; ALTER TABLE users_new RENAME TO users; COMMIT; PRAGMA foreign_keys = ON;');
+  }
+  // Student profile fields added in v2. Sensitive ones (contact, address, guardian contact) are AES-encrypted.
+  const have = new Set(db.prepare('PRAGMA table_info(students)').all().map((c) => c.name));
+  for (const [col, def] of [['middle_name', "TEXT NOT NULL DEFAULT ''"], ['sex', "TEXT NOT NULL DEFAULT ''"], ['birthdate', "TEXT NOT NULL DEFAULT ''"],
+    ['contact_no', "TEXT NOT NULL DEFAULT ''"], ['address', "TEXT NOT NULL DEFAULT ''"], ['guardian_name', "TEXT NOT NULL DEFAULT ''"],
+    ['guardian_contact', "TEXT NOT NULL DEFAULT ''"], ['status', "TEXT NOT NULL DEFAULT 'Active'"]]) {
+    if (!have.has(col)) db.exec(`ALTER TABLE students ADD COLUMN ${col} ${def}`);
   }
   const plain = db.prepare("SELECT id, email FROM students WHERE email <> '' AND email NOT LIKE 'enc:%'").all();
   for (const r of plain) db.prepare('UPDATE students SET email = ? WHERE id = ?').run(encryptText(r.email), r.id);

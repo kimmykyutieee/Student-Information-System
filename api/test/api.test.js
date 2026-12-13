@@ -200,6 +200,65 @@ test('intrusion alert: brute force from one device is blocked and reported', asy
   assert.ok(alerts.latest.some((a) => a.action === 'INTRUSION_ALERT' && a.details.includes('brute-force')));
 });
 
+test('student profile: full fields, encrypted contact data, student edits only own contact info', async () => {
+  const a = (await login('admin', 'Admin#2026')).body.token;
+  const made = await call('POST', '/api/admin/students', { token: a, body: { username: 'liza05', password: 'Liza#20261', firstName: 'Liza', middleName: 'May', lastName: 'Soberano',
+    course: 'bsit', yearLevel: 1, sex: 'Female', birthdate: '2007-01-04', contactNo: '0917 555 1234', address: 'Carmen, CDO', guardianName: 'Ramon Soberano', guardianContact: '09181234567' } });
+  assert.equal(made.status, 201);
+  const raw = db.prepare('SELECT course, contact_no, address, guardian_contact FROM students WHERE id = ?').get(made.body.id);
+  assert.equal(raw.course, 'BSIT');
+  for (const k of ['contact_no', 'address', 'guardian_contact']) assert.match(raw[k], /^enc:/);
+  for (const bad of [{ contactNo: '12345' }, { birthdate: '2030-01-01' }, { sex: 'X' }, { status: 'Expelled' }, { guardianName: '<b>x</b>' }]) {
+    assert.equal((await call('PUT', `/api/admin/students/${made.body.id}`, { token: a, body: bad })).status, 400, JSON.stringify(bad));
+  }
+  const t = (await login('liza05', 'Liza#20261')).body.token;
+  assert.equal((await call('PUT', '/api/student/profile', { token: t, body: { address: 'Lapasan, CDO', course: 'BSCS', lastName: 'Hacked' } })).status, 200);
+  const me = (await call('GET', '/api/student/enrollments', { token: t })).body.student;
+  assert.equal(me.address, 'Lapasan, CDO');
+  assert.equal(me.course, 'BSIT'); // student cannot change course or name
+  assert.equal(me.lastName, 'Soberano');
+  assert.equal(me.contactNo, '09175551234');
+});
+
+test('classes: class list and bulk grade encoding, only for that class', async () => {
+  const t = (await login('staff01', 'Staff#2026')).body.token;
+  const classes = (await call('GET', '/api/admin/classes', { token: t })).body;
+  assert.ok(classes.length > 0);
+  const { subjectId, term } = classes[0];
+  const cl = (await call('GET', `/api/admin/classes/${subjectId}?term=${encodeURIComponent(term)}`, { token: t })).body;
+  const id = cl.students[0].enrollmentId;
+  const ok = await call('PUT', `/api/admin/classes/${subjectId}/grades`, { token: t, body: { term, grades: [{ enrollmentId: id, grade: 2.5 }] } });
+  assert.equal(ok.status, 200);
+  assert.equal(db.prepare('SELECT grade FROM enrollments WHERE id = ?').get(id).grade, 2.5);
+  const other = db.prepare('SELECT id FROM enrollments WHERE subject_id <> ? LIMIT 1').get(subjectId).id;
+  assert.equal((await call('PUT', `/api/admin/classes/${subjectId}/grades`, { token: t, body: { term, grades: [{ enrollmentId: other, grade: 1 }] } })).status, 400);
+  assert.equal((await call('PUT', `/api/admin/classes/${subjectId}/grades`, { token: t, body: { term, grades: [{ enrollmentId: id, grade: 9 }] } })).status, 400);
+});
+
+test('dashboard, announcements and CSV export with formula-injection protection', async () => {
+  const a = (await login('admin', 'Admin#2026')).body.token;
+  const d = (await call('GET', '/api/admin/dashboard', { token: a })).body;
+  assert.ok(d.students >= 3 && Array.isArray(d.byCourse));
+  assert.equal((await call('POST', '/api/admin/announcements', { token: a, body: { title: 'Exam week', body: 'Finals start Monday.' } })).status, 201);
+  const s = (await login('maria01', 'Newpass#2026')).body.token;
+  assert.ok((await call('GET', '/api/announcements', { token: s })).body.some((x) => x.title === 'Exam week'));
+  assert.equal((await call('POST', '/api/admin/announcements', { token: s, body: { title: 'x', body: 'y' } })).status, 403);
+  db.prepare("UPDATE students SET first_name = '=HYPERLINK(1)' WHERE id = 3").run();
+  const r = await fetch(`${base}/api/admin/students.csv`, { headers: { Authorization: `Bearer ${a}` } });
+  const csv = await r.text();
+  assert.ok(csv.includes(`"'=HYPERLINK(1)"`));
+  const st = (await login('staff01', 'Staff#2026')).body.token;
+  assert.equal((await fetch(`${base}/api/admin/students.csv`, { headers: { Authorization: `Bearer ${st}` } })).status, 403);
+});
+
+test('security headers are set and the server does not advertise Express', async () => {
+  const r = await fetch(`${base}/api/me`);
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(r.headers.get('x-frame-options'), 'DENY');
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.equal(r.headers.get('x-powered-by'), null);
+});
+
 test('deleted accounts lose access immediately and audit chain detects tampering', async () => {
   const t = (await login('admin', 'Admin#2026')).body.token;
   const pt = (await login('pedro04', 'Pedro#2026x')).body.token;

@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -101,6 +102,21 @@ const waitForApi = () => new Promise((resolve, reject) => {
   };
   tryOnce();
 });
+
+// Stop early with a clear message if another program (often an old API window) already uses a port.
+const portFree = (port) => new Promise((resolve) => {
+  const s = net.createServer().once('error', () => resolve(false)).once('listening', () => s.close(() => resolve(true)));
+  s.listen(port, '0.0.0.0');
+});
+for (const [port, what] of [[API_PORT, 'API'], ...(wantWeb ? [[5173, 'web portal']] : []), ...(wantMobile ? [[8081, 'Expo']] : [])]) {
+  if (!(await portFree(port))) {
+    console.error(`\nPort ${port} (${what}) is already in use, probably by an older copy still running in another window.
+Close that window, or stop it:
+  ${WIN ? `netstat -ano | findstr :${port}      then   taskkill /PID <last number> /F` : `lsof -i :${port}      then   kill <PID>`}
+Then run "npm start" again.\n`);
+    process.exit(1);
+  }
+}
 
 run('api', dir('api'), ['--no-warnings', 'server.js'], { env: { PORT: String(API_PORT) } });
 try { await waitForApi(); } catch (e) { say('run', `${e.message}. Is port ${API_PORT} already in use?`); stopAll(1); }

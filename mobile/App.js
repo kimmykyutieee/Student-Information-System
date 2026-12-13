@@ -70,21 +70,49 @@ function Login({ c, st, onDone }) {
 
 function StudentHome({ c, st }) {
   const [data, setData] = useState(null);
+  const [ann, setAnn] = useState([]);
   const [error, setError] = useState('');
-  const load = useCallback(() => api('GET', '/student/enrollments').then(setData).catch((e) => setError(e.message)), []);
+  const [form, setForm] = useState(null);
+  const [msg, setMsg] = useState('');
+  const load = useCallback(() => {
+    api('GET', '/student/enrollments').then((d) => { setData(d); setForm({ email: d.student.email, contactNo: d.student.contactNo, address: d.student.address, guardianName: d.student.guardianName, guardianContact: d.student.guardianContact }); }).catch((e) => setError(e.message));
+    api('GET', '/announcements').then(setAnn).catch(() => {});
+  }, []);
   useEffect(() => { load(); }, [load]);
   if (error) return <Text style={[st.error, st.pad]}>{error}</Text>;
   if (!data) return <ActivityIndicator style={{ marginTop: 40 }} color={c.accent} />;
   const s = data.student;
   const terms = [...new Set(data.enrollments.map((e) => e.term))];
+  const save = async () => {
+    setMsg('');
+    try { await api('PUT', '/student/profile', form); setMsg('Saved.'); } catch (e) { setMsg(e.message); }
+  };
+  const field = (label, key, kb) => (
+    <View style={{ marginTop: 8 }}>
+      <Text style={st.muted}>{label}</Text>
+      <TextInput style={st.input} value={form[key]} onChangeText={(v) => setForm({ ...form, [key]: v })} keyboardType={kb} autoCapitalize="none" />
+    </View>
+  );
   return (
     <ScrollView contentContainerStyle={st.pad}>
       <Text style={st.h1}>{s.firstName} {s.lastName}</Text>
-      <Text style={st.muted}>{s.studentNo} · {s.course}, year {s.yearLevel}</Text>
+      <Text style={st.muted}>{s.studentNo} · {s.course}, year {s.yearLevel} · {s.status}</Text>
       <View style={st.gwaBox}>
         <Text style={st.gwaNum}>{data.gwa === null ? '—' : data.gwa.toFixed(2)}</Text>
-        <Text style={st.muted}>General weighted average</Text>
+        <Text style={st.muted}>General weighted average · {data.unitsEarned} units earned</Text>
       </View>
+      {ann.length > 0 && (
+        <View style={st.card}>
+          <Text style={st.h2}>Announcements</Text>
+          {ann.slice(0, 3).map((a) => (
+            <View key={a.id} style={{ marginTop: 8 }}>
+              <Text style={st.strong}>{a.title}</Text>
+              <Text style={st.muted}>{new Date(a.createdAt).toLocaleDateString()}</Text>
+              <Text style={{ color: c.ink }}>{a.body}</Text>
+            </View>
+          ))}
+        </View>
+      )}
       {terms.length === 0 && <Text style={st.muted}>You are not enrolled in any subjects yet.</Text>}
       {terms.map((t) => (
         <View key={t} style={st.card}>
@@ -95,11 +123,24 @@ function StudentHome({ c, st }) {
                 <Text style={st.strong}>{r.code}</Text>
                 <Text style={st.muted}>{r.title} · {r.units} units</Text>
               </View>
-              <Text style={[st.gradeText, r.grade >= 3.01 && { color: c.danger }]}>{grade(r.grade)}</Text>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={[st.gradeText, r.grade >= 3.01 && { color: c.danger }]}>{grade(r.grade)}</Text>
+                <Text style={[st.muted, { fontSize: 12 }]}>{r.remark}</Text>
+              </View>
             </View>
           ))}
         </View>
       ))}
+      <View style={st.card}>
+        <Text style={st.h2}>My contact details</Text>
+        {field('Email', 'email', 'email-address')}
+        {field('Mobile number', 'contactNo', 'phone-pad')}
+        {field('Home address', 'address')}
+        {field('Parent / guardian', 'guardianName')}
+        {field('Guardian mobile', 'guardianContact', 'phone-pad')}
+        {!!msg && <Text style={msg === 'Saved.' ? { color: c.ok, marginTop: 8 } : st.error}>{msg}</Text>}
+        <TouchableOpacity style={[st.primary, { marginTop: 12 }]} onPress={save}><Text style={st.primaryText}>Save changes</Text></TouchableOpacity>
+      </View>
       <TouchableOpacity style={st.ghost} onPress={load}><Text style={st.ghostText}>Refresh</Text></TouchableOpacity>
     </ScrollView>
   );

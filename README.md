@@ -1,11 +1,14 @@
 # Student Information System (SIS)
 
-One backend, two apps: a **web portal** and a **mobile app**. Students see their own records; administrators manage everything.
+A secure, responsive student information system for schools: students see their grades and keep their contact details up to date, registrar staff enroll students and encode grades, and administrators manage everything. One backend, two clients: a **web portal** (works on desktop, tablet and phone) and a **mobile app** (Expo / React Native).
+
+Built for **IT311 Information Assurance and Security** (Secure Mini System).
 
 ```
-api/      Node + Express + SQLite   (all security rules live here)
-web/      React + Vite              (web portal)
-mobile/   Expo / React Native       (mobile app, same features)
+api/      Node.js + Express + SQLite   all business and security rules live here
+web/      React + Vite                 responsive web portal
+mobile/   Expo / React Native          mobile app (students, staff, admin)
+run.js    one-command launcher
 ```
 
 ## Run everything with one command (Node 22.13 or newer)
@@ -14,51 +17,74 @@ mobile/   Expo / React Native       (mobile app, same features)
 npm start
 ```
 
-That one command installs any missing packages, creates the demo database the first time, then starts the **API** (port 3000), the **web portal** (http://localhost:5173) and the **Expo mobile server** together. Scan the QR code with **Expo Go** on a phone that is on the same Wi-Fi as the computer. The app finds the API on its own; there is no IP to type. Ctrl+C stops all three.
+This installs missing packages, creates demo data the first time, then starts the **API** (port 3000), the **web portal** (http://localhost:5173) and the **Expo mobile server**. Scan the QR code with **Expo Go** (phone on the same Wi-Fi as the computer). The app finds the API by itself. Ctrl+C stops everything.
 
 | Command | What it does |
 |---|---|
 | `npm start` | API + web + mobile |
 | `npm run web` | API + web only |
 | `npm run mobile` | API + mobile only |
-| `npm test` | 16 API security tests |
+| `npm test` | 20 automated API and security tests |
 | `npm run reset-db` | delete the database; fresh demo data on the next start |
 
-Demo logins: `admin / Admin#2026` (Administrator), `staff01 / Staff#2026` (Staff), `maria01 / Maria#2026`, `juan02 / Juan#2026x`, `ana03 / Ana#2026xx` (Students).
+**Demo logins** (12 demo students are created):
 
-If the phone cannot connect: allow Node through the computer's firewall (Windows asks the first time; click Allow on Private networks). If the computer has several network adapters (VPN, VirtualBox), set the right one: `SIS_HOST_IP=192.168.1.20 npm start` (Windows PowerShell: `$env:SIS_HOST_IP="192.168.1.20"; npm start`).
-
-## Roles
-
-| Role | Can do |
-|---|---|
-| Administrator | Everything: add / edit / delete students, subjects, staff accounts, reset passwords, unlock accounts, audit log, security alerts, backup and restore |
-| Staff (registrar) | View and search students, enroll students, encode grades, unlock student accounts |
-| Student | Own profile, subjects by term, grades and GWA; change own password (web) |
-
-The server enforces every rule. Hiding a button is only for convenience; a Staff or Student request to an Admin-only endpoint gets 403 and is logged as an alert.
-
-## Security features (IT311 PIT)
-
-| # | Feature | Where |
+| Role | Username | Password |
 |---|---|---|
-| 1 | Secure login: scrypt hash with a random salt per user (`users.password_hash` = `scrypt$salt$hash`) | `api/security.js`, `POST /api/login` |
-| 2 | Password rules (8+ chars, upper, lower, number, symbol, no username) and lockout after 5 wrong logins for 15 minutes | `api/security.js`, `api/app.js` |
-| 3 | Roles: Admin, Staff, Student, checked on the server; role re-read from the database on every request | `api/app.js` (`only(...)`) |
-| 4 | Hash-chained audit log (who, what, when, old and new grade); Admin can verify nothing was edited | `api/security.js`, Audit log tab |
-| 5 | Intrusion alert: blocks a device after 10 failed logins in 10 minutes, flags SQL-injection / script-injection input, account lockouts and access-denied attempts; alert banner for the Admin (web and mobile) | `api/app.js`, banner on Admin screens |
-| 6 | AES-256-GCM encryption of student emails in the database and of every backup file | `api/security.js` (`encryptText`) |
-| 7 | Backup and restore: encrypted full backups; restore checks integrity first and never overwrites the audit log | `api/backup.js`, Backup tab |
-| 8 | Input validation and SQL injection protection: every query is parameterized, all input checked on the server | `api/app.js` |
+| Administrator | `admin` | `Admin#2026` |
+| Registrar staff | `staff01` | `Staff#2026` |
+| Student | `maria01` | `Maria#2026` |
+| Student | `juan02` / `ana03` | `Juan#2026x` / `Ana#2026xx` |
 
-The AES key is created once in `api/data.key` (not committed to Git). Keep it safe: without it, emails and backups cannot be read. For a real server set `SIS_DATA_KEY` (64 hex characters) and `SIS_JWT_SECRET` instead.
+Phone cannot connect? Allow Node through the firewall (Windows asks once: tick *Private networks*). With several network adapters (VPN, VirtualBox) pick the right one: `SIS_HOST_IP=192.168.1.20 npm start` (PowerShell: `$env:SIS_HOST_IP="192.168.1.20"; npm start`). A port already in use means an older copy is still running; the launcher prints how to stop it.
 
-To show encryption in the database: open `api/sis.db` in DB Browser for SQLite. `users.password_hash` shows `scrypt$...` and `students.email` shows `enc:...`.
+## What the system does
 
-## Before using real data
+| Module | Student | Staff | Admin |
+|---|---|---|---|
+| Dashboard (statistics, charts, recent activity) | own GWA, units, current load | ✔ | ✔ + security alerts |
+| Student records: profile, course, year, status, contact, guardian | view / edit own contact details | view | add, edit, delete, export CSV |
+| Enrollment (subject + term) | | ✔ | ✔ |
+| Grades: per student or per class with bulk encoding, remarks (Passed / Failed / Conditional), GWA, units earned | view, print report | ✔ | ✔ |
+| Class lists (printable) | | ✔ | ✔ |
+| Subjects catalog | | view | manage |
+| Announcements | read | read | post, delete |
+| Staff accounts | | | create, delete, unlock |
+| Account unlock, password reset | change own password | unlock students | reset passwords |
+| Audit log, integrity check, security alerts | | | ✔ |
+| Backup and restore | | | ✔ |
 
-This is a learning project. For real student data: serve over HTTPS, set `SIS_JWT_SECRET` to a long random value, add rate limiting, and review the Data Privacy Act (RA 10173) obligations.
+The web portal adapts to every screen size: a sidebar on desktop, a slide-in menu on tablets and phones, and tables that become cards on small screens. Grade reports and class lists print cleanly (browser Print → Save as PDF).
 
-## Ideas to build next
+## Security features (PIT requirements)
 
-Faculty role (encode grades only for own classes), PDF grade report, CSV import of students, announcements, term enrollment windows, forgot-password flow.
+| # | Feature | How it is done | Where |
+|---|---|---|---|
+| 1 | Secure login | scrypt hash with a random salt per user (`scrypt$salt$hash`), constant-time compare | `api/security.js` |
+| 2 | Password rules and lockout | 8+ characters with upper, lower, number, symbol, not containing the username; 5 wrong tries lock the account for 15 minutes | `api/security.js`, `api/app.js` |
+| 3 | Roles | Administrator, Staff, Student; checked on the server for every request, role re-read from the database each time | `api/app.js` (`only(...)`) |
+| 4 | Audit log | who, what, when, old and new grade; every entry is hash-chained to the previous one so tampering is detected | `api/security.js`, Audit log page |
+| 5 | Intrusion alert | blocks a device after 10 failed logins in 10 minutes; flags SQL / script injection attempts, lockouts, access-denied attempts; live alert banner for the admin on web and mobile | `api/app.js` |
+| 6 | Encryption (AES) | AES-256-GCM for email, mobile number, address and guardian contact in the database, and for every backup file | `api/security.js` |
+| 7 | Backup and restore | encrypted full backups; restore checks integrity first, keeps the audit log, and refuses altered files | `api/backup.js` |
+| 8 | Input validation and SQL injection protection | every query is parameterized; all input validated on the server (names, phone, email, dates, grades, terms); CSV export neutralizes spreadsheet formulas | `api/app.js` |
+
+Also: JWT sessions that end when the tab or app closes, security headers (no-sniff, no-framing, no-store caching), request size limits, generic login errors (no username guessing), and the password hash is never sent to any client.
+
+**Keys.** The AES key is created once in `api/data.key` (not committed to Git). Keep a copy: without it encrypted data and backups cannot be read. On a real server set `SIS_DATA_KEY` (64 hex characters) and `SIS_JWT_SECRET`.
+
+**Showing the evidence** (open `api/sis.db` in DB Browser for SQLite): `users.password_hash` shows `scrypt$…`; `students.email`, `contact_no`, `address` show `enc:…`; `audit_log` shows the hash chain; `api/backups/*.bak` is unreadable without the key.
+
+## Database
+
+`users` (login, role, lockout) · `students` (profile, linked to a user) · `subjects` · `enrollments` (student + subject + term + grade, unique per term) · `announcements` · `audit_log` (hash chain). An older `sis.db` is upgraded automatically when the API starts.
+
+Grades use the Philippine scale: 1.00 highest, 3.00 lowest passing, 5.00 failed, in steps of 0.25 (plus 4.00 conditional). GWA is weighted by units.
+
+## Tests
+
+`npm test` runs 20 tests: hashing and salt, password rules, lockout, roles and access control, SQL injection attempts, audit chain tamper detection, AES at rest, backup and restore (including a tampered backup), intrusion blocking, student profile validation, class grade encoding, CSV export safety, security headers.
+
+## Before real use
+
+Serve over HTTPS, set `SIS_JWT_SECRET` and `SIS_DATA_KEY`, change all demo passwords (or `npm run reset-db` and create real accounts), and back up `api/data.key` separately from the database.
