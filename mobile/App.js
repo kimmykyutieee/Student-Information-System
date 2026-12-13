@@ -38,9 +38,12 @@ export default function App() {
   );
 }
 
+// Sign-in screen: dark card on a themed background, like the web portal.
 function Login({ c, st, onDone }) {
   const [username, setU] = useState('');
   const [password, setP] = useState('');
+  const [show, setShow] = useState(false);
+  const [help, setHelp] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async () => {
@@ -52,21 +55,52 @@ function Login({ c, st, onDone }) {
     } catch (e) { setError(e.message); setP(''); }
     finally { setBusy(false); }
   };
+  const off = busy || !username || !password;
   return (
-    <ScrollView contentContainerStyle={st.loginWrap} keyboardShouldPersistTaps="handled">
-      <Text style={st.h1}>Student Portal</Text>
-      <Text style={[st.muted, { marginBottom: 16 }]}>Sign in to see your records. Staff and administrators sign in here too.</Text>
-      <Text style={st.label}>Username</Text>
-      <TextInput style={st.input} value={username} onChangeText={setU} autoCapitalize="none" autoCorrect={false} maxLength={20} accessibilityLabel="Username" />
-      <Text style={st.label}>Password</Text>
-      <TextInput style={st.input} value={password} onChangeText={setP} secureTextEntry autoCapitalize="none" maxLength={64} accessibilityLabel="Password" onSubmitEditing={submit} />
-      {!!error && <Text style={st.error}>{error}</Text>}
-      <TouchableOpacity style={[st.primary, (busy || !username || !password) && st.disabled]} disabled={busy || !username || !password} onPress={submit}>
-        {busy ? <ActivityIndicator color={c.onAccent} /> : <Text style={st.primaryText}>Sign in</Text>}
-      </TouchableOpacity>
+    <ScrollView style={{ backgroundColor: '#0f4a55' }} contentContainerStyle={ls.wrap} keyboardShouldPersistTaps="handled">
+      <View style={ls.logo}><Text style={ls.logoText}>SIS</Text></View>
+      <View style={ls.card}>
+        <Text style={ls.title}>Login to your account</Text>
+        <View style={ls.field}>
+          <Text style={ls.icon}>👤</Text>
+          <TextInput style={ls.input} value={username} onChangeText={setU} placeholder="Username" placeholderTextColor="#6b7280" autoCapitalize="none" autoCorrect={false} maxLength={20} accessibilityLabel="Username" />
+        </View>
+        <View style={ls.field}>
+          <Text style={ls.icon}>🔒</Text>
+          <TextInput style={ls.input} value={password} onChangeText={setP} placeholder="Password" placeholderTextColor="#6b7280" secureTextEntry={!show} autoCapitalize="none" maxLength={64} accessibilityLabel="Password" onSubmitEditing={submit} />
+          <TouchableOpacity onPress={() => setShow(!show)} accessibilityLabel={show ? 'Hide password' : 'Show password'} style={ls.eye}><Text style={ls.eyeText}>{show ? 'Hide' : 'Show'}</Text></TouchableOpacity>
+        </View>
+        {!!error && <Text style={ls.error}>{error}</Text>}
+        <TouchableOpacity style={[ls.btn, off && { opacity: 0.5 }]} disabled={off} onPress={submit} accessibilityRole="button">
+          {busy ? <ActivityIndicator color="#fff" /> : <Text style={ls.btnText}>Login  ➜</Text>}
+        </TouchableOpacity>
+        <Text style={ls.h2}>Forgot your password ?</Text>
+        <Text style={ls.body}>no worries, <Text style={ls.link} onPress={() => setHelp(!help)}>click here</Text> to reset your password.</Text>
+        {help && <Text style={ls.help}>Passwords are reset by the registrar. Visit the registrar’s office or ask your administrator, and bring your student ID.</Text>}
+      </View>
+      <Text style={ls.foot}>Powered by : Student Information System</Text>
     </ScrollView>
   );
 }
+
+const ls = StyleSheet.create({
+  wrap: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 20, gap: 16 },
+  logo: { width: 72, height: 72, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  logoText: { color: '#0b3c49', fontWeight: '800', fontSize: 22 },
+  card: { width: '100%', maxWidth: 440, backgroundColor: 'rgba(34,34,34,0.92)', padding: 24 },
+  title: { color: '#fff', fontSize: 24, marginBottom: 16 },
+  field: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#e8ecfb', borderRadius: 2, marginBottom: 14 },
+  icon: { paddingLeft: 12, fontSize: 16, opacity: 0.55 },
+  input: { flex: 1, color: '#222', fontSize: 16, paddingVertical: 13, paddingHorizontal: 10 },
+  eye: { paddingHorizontal: 12, paddingVertical: 12 }, eyeText: { color: '#4b5563', fontWeight: '600' },
+  error: { color: '#ffb4b4', backgroundColor: 'rgba(255,90,90,0.15)', padding: 10, marginBottom: 12 },
+  btn: { backgroundColor: '#2b9be0', borderRadius: 2, paddingVertical: 14, alignItems: 'center', marginTop: 4 },
+  btnText: { color: '#fff', fontSize: 17, fontWeight: '600' },
+  h2: { color: '#fff', fontSize: 20, marginTop: 28, marginBottom: 8 },
+  body: { color: '#fff', fontSize: 15, lineHeight: 22 }, link: { color: '#5ab4f5' },
+  help: { color: '#fff', backgroundColor: 'rgba(255,255,255,0.1)', padding: 10, marginTop: 12, fontSize: 14, lineHeight: 20 },
+  foot: { color: '#cfe3e6', fontSize: 13 },
+});
 
 function StudentHome({ c, st }) {
   const [data, setData] = useState(null);

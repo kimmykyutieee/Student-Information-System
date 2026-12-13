@@ -85,6 +85,15 @@ Grades use the Philippine scale: 1.00 highest, 3.00 lowest passing, 5.00 failed,
 
 `npm test` runs 20 tests: hashing and salt, password rules, lockout, roles and access control, SQL injection attempts, audit chain tamper detection, AES at rest, backup and restore (including a tampered backup), intrusion blocking, student profile validation, class grade encoding, CSV export safety, security headers.
 
+## Your school's look on the login page
+
+The web login shows a full-screen photo, your logo and a dark sign-in card. Save two files and refresh; nothing else to change:
+
+- `web/public/login-bg.jpg` : campus photo (about 1920×1080)
+- `web/public/logo.png` : logo with a transparent background (about 500 px wide)
+
+Without them the page shows a colored background and an "SIS" badge. "Remember Me" saves only the username on that computer, never the password.
+
 ## Before real use
 
 Serve over HTTPS, set `SIS_JWT_SECRET` and `SIS_DATA_KEY`, change all demo passwords (or `npm run reset-db` and create real accounts), and back up `api/data.key` separately from the database.
