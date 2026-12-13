@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { SCHOOL, PageHead, Table, Stat, Notice, Field, Badge, Loading, useAction, fmtGrade, fmtDate, remarkClass, statusTone } from '../ui.jsx';
+import { SCHOOL, PageHead, Table, Notice, Field, Badge, Loading, useAction, fmtGrade, fmtDate, remarkClass, statusTone } from '../ui.jsx';
 
-function useMyRecords() {
+export function useMyRecords() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const load = () => api('GET', '/student/enrollments').then(setData).catch((e) => setError(e.message));
@@ -26,39 +26,6 @@ export function Announcements({ limit }) {
         </article>
       ))}
     </section>
-  );
-}
-
-export function Dashboard({ me }) {
-  const { data, error } = useMyRecords();
-  if (!data) return <Loading error={error} />;
-  const s = data.student;
-  const terms = [...new Set(data.enrollments.map((e) => e.term))];
-  const current = terms[0];
-  const now = data.enrollments.filter((e) => e.term === current);
-  return (
-    <>
-      <PageHead title={`Hello, ${s.firstName}`} sub={`${s.studentNo} · ${s.course} ${s.yearLevel}`}>
-        <a className="button ghost" href="#/grades">View all grades</a>
-      </PageHead>
-      <p className="noPrint" style={{ marginTop: '-1rem' }}><Badge tone={statusTone(s.status)}>{s.status}</Badge></p>
-      <div className="stats">
-        <Stat label="General weighted average" value={data.gwa === null ? '—' : data.gwa.toFixed(2)} tone="accent" />
-        <Stat label="Units earned" value={data.unitsEarned} />
-        <Stat label={current ? `Subjects · ${current}` : 'Subjects this term'} value={now.length} />
-        <Stat label="Grades pending" value={now.filter((e) => e.grade === null).length} />
-      </div>
-      <div className="twoCol">
-        <section className="card">
-          <h2>{current ? `Current load · ${current}` : 'Current load'}</h2>
-          <Table cols={[
-            { key: 'code', label: 'Code', cls: 'm-code' }, { key: 'title', label: 'Subject', cls: 'm-title' }, { key: 'units', label: 'Units', cls: 'num m-units' },
-            { key: 'grade', label: 'Grade', cls: 'num m-grade', render: (r) => <b>{fmtGrade(r.grade)}</b> },
-          ]} compact rows={now} empty="You are not enrolled in any subjects yet." />
-        </section>
-        <Announcements limit={3} />
-      </div>
-    </>
   );
 }
 
@@ -99,7 +66,7 @@ export function Grades() {
   );
 }
 
-export function Profile() {
+export function StudentInfo() {
   const { data, error, reload } = useMyRecords();
   const [f, setF] = useState(null);
   const act = useAction();
@@ -114,9 +81,9 @@ export function Profile() {
   };
   return (
     <>
-      <PageHead title="My profile" sub="Your name, course and year are kept by the registrar. You can update your contact details." />
       <section className="card">
         <h2>Student record</h2>
+        <p className="muted small">Your name, course and year are kept by the registrar. You can update your contact details below.</p>
         <dl className="facts">
           <div><dt>Student no.</dt><dd>{s.studentNo}</dd></div>
           <div><dt>Name</dt><dd>{s.lastName}, {s.firstName} {s.middleName}</dd></div>
@@ -138,7 +105,6 @@ export function Profile() {
         <Notice act={act} />
         <button className="primary" disabled={act.busy}>Save changes</button>
       </form>
-      <ChangePassword />
     </>
   );
 }

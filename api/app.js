@@ -213,6 +213,10 @@ export function createApp(db, { ipMaxFails = 10, ipWindowMs = 10 * 60 * 1000, ip
     if (!me) throw new HttpError(404, 'No student record is linked to this account.');
     res.json({ student: studentDto(me), ...gradeSummary(enrollmentRows(me.id)) });
   }));
+  // The student's own account activity (sign-ins, profile and password changes), newest first.
+  student.get('/activity', wrap((req, res) => {
+    res.json(db.prepare('SELECT id, ts, action, details, severity FROM audit_log WHERE actor = ? ORDER BY id DESC LIMIT 50').all(req.user.username));
+  }));
   student.put('/profile', wrap((req, res) => {
     const me = studentOf(req.user.id);
     if (!me) throw new HttpError(404, 'No student record is linked to this account.');

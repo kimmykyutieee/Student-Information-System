@@ -259,6 +259,15 @@ test('security headers are set and the server does not advertise Express', async
   assert.equal(r.headers.get('x-powered-by'), null);
 });
 
+test('student sees only their own account activity', async () => {
+  const m = (await login('maria01', 'Newpass#2026')).body.token;
+  const mine = (await call('GET', '/api/student/activity', { token: m })).body;
+  assert.ok(mine.length > 0 && mine.some((r) => r.action === 'LOGIN_SUCCESS'));
+  const own = db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE actor = 'maria01'").get().n;
+  assert.equal(mine.length, Math.min(own, 50)); // only rows written for this user, nobody else's
+  assert.equal((await call('GET', '/api/student/activity', { token: (await login('admin', 'Admin#2026')).body.token })).status, 403);
+});
+
 test('deleted accounts lose access immediately and audit chain detects tampering', async () => {
   const t = (await login('admin', 'Admin#2026')).body.token;
   const pt = (await login('pedro04', 'Pedro#2026x')).body.token;

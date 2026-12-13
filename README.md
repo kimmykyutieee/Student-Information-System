@@ -40,9 +40,13 @@ Phone cannot connect? Allow Node through the firewall (Windows asks once: tick *
 
 ## What the system does
 
+The **student portal** has its own layout: navy top bar with user menu, side menu, a tile dashboard (notifications, subjects, grades, COR, report card, activity feeds, announcements, account settings, help), a calendar that marks days with announcements, a notice board, and a profile page with the student's own activity feed. Staff and administrators get the management layout.
+
 | Module | Student | Staff | Admin |
 |---|---|---|---|
-| Dashboard (statistics, charts, recent activity) | own GWA, units, current load | ✔ | ✔ + security alerts |
+| Dashboard (statistics, charts, recent activity) | tiles, GWA, calendar, notice board | ✔ | ✔ + security alerts |
+| Certificate of Registration, Report of Grades (printable / PDF) | ✔ | | |
+| Own activity feed (sign-ins, profile and password changes) | ✔ | | |
 | Student records: profile, course, year, status, contact, guardian | view / edit own contact details | view | add, edit, delete, export CSV |
 | Enrollment (subject + term) | | ✔ | ✔ |
 | Grades: per student or per class with bulk encoding, remarks (Passed / Failed / Conditional), GWA, units earned | view, print report | ✔ | ✔ |
@@ -85,14 +89,14 @@ Grades use the Philippine scale: 1.00 highest, 3.00 lowest passing, 5.00 failed,
 
 `npm test` runs 20 tests: hashing and salt, password rules, lockout, roles and access control, SQL injection attempts, audit chain tamper detection, AES at rest, backup and restore (including a tampered backup), intrusion blocking, student profile validation, class grade encoding, CSV export safety, security headers.
 
-## Your school's look on the login page
+## Your school's look on the login page and top bar
 
 The web login shows a full-screen photo, your logo and a dark sign-in card. Save two files and refresh; nothing else to change:
 
 - `web/public/login-bg.jpg` : campus photo (about 1920×1080)
 - `web/public/logo.png` : logo with a transparent background (about 500 px wide)
 
-Without them the page shows a colored background and an "SIS" badge. "Remember Me" saves only the username on that computer, never the password.
+The same logo appears in the student portal's top bar. Set the school name and footer text in `web/src/school.js`. Without the files the pages show a colored background and an "SIS" badge. "Remember Me" saves only the username on that computer, never the password.
 
 ## Before real use
 

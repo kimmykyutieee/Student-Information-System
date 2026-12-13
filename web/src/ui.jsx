@@ -97,3 +97,9 @@ export const statusTone = (s) => ({ Active: 'ok', Graduated: 'info', 'On leave':
 export function Loading({ error }) {
   return error ? <p className="notice error" role="alert">{error}</p> : <p className="muted loading">Loading…</p>;
 }
+
+// Shows /logo.png if you saved one in web/public, otherwise a plain "SIS" badge.
+export function SchoolLogo({ className = 'schoolLogo' }) {
+  const [ok, setOk] = useState(true);
+  return ok ? <img className={className} src="/logo.png" alt="" onError={() => setOk(false)} /> : <span className="logo small" aria-hidden="true">SIS</span>;
+}

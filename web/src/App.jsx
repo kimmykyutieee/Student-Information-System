@@ -2,14 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { api, setToken, hasToken } from './api.js';
 import { SCHOOL, ROLE_LABEL, useRoute, go, Loading } from './ui.jsx';
 import * as M from './pages/manage.jsx';
-import * as P from './pages/student.jsx';
+import { StudentShell } from './pages/portal.jsx';
 
 // Pages each role can open. The server enforces the same rules; this only builds the menu.
 const MENU = {
   admin: [['dashboard', 'Dashboard', '▦'], ['students', 'Students', '👥'], ['classes', 'Classes & grades', '✎'], ['subjects', 'Subjects', '📚'],
     ['announcements', 'Announcements', '📣'], ['staff', 'Staff accounts', '🪪'], ['audit', 'Audit log', '🛡'], ['backup', 'Backup & restore', '💾']],
   staff: [['dashboard', 'Dashboard', '▦'], ['students', 'Students', '👥'], ['classes', 'Classes & grades', '✎'], ['announcements', 'Announcements', '📣']],
-  student: [['dashboard', 'Dashboard', '▦'], ['grades', 'My grades', '✎'], ['profile', 'My profile', '👤']],
 };
 
 export default function App() {
@@ -27,6 +26,7 @@ export default function App() {
   const logout = async () => { try { await api('POST', '/logout'); } catch { /* ignore */ } setToken(null); setMe(null); go(''); };
   if (checking) return <div className="center"><Loading /></div>;
   if (!me) return <Login onDone={(m) => { setMe(m); go('dashboard'); }} />;
+  if (me.user.role === 'student') return <StudentShell me={me} onLogout={logout} />;
   return <Shell me={me} onLogout={logout} />;
 }
 
@@ -122,16 +122,10 @@ function Shell({ me, onLogout }) {
       <div className="scrim noPrint" onClick={() => setMenuOpen(false)} aria-hidden="true" />
       <main className="content">
         {role === 'admin' && <M.AlertBanner />}
-        {role === 'student' ? <StudentPages page={page} me={me} /> : <ManagePages page={page} sub={route.slice(1)} role={role} />}
+        <ManagePages page={page} sub={route.slice(1)} role={role} />
       </main>
     </div>
   );
-}
-
-function StudentPages({ page, me }) {
-  if (page === 'grades') return <P.Grades />;
-  if (page === 'profile') return <P.Profile />;
-  return <P.Dashboard me={me} />;
 }
 
 function ManagePages({ page, sub, role }) {
