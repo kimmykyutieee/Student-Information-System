@@ -1,10 +1,9 @@
 // The administrator / registrar staff portal: same look as the student portal
 // (navy top bar, grouped side menu, breadcrumbs, footer) with management pages inside.
 import React, { useEffect, useState } from 'react';
-import { SCHOOL_NAME, FOOTER_NAME, VERSION } from '../school.js';
-import { useRoute, SchoolLogo, ROLE_LABEL } from '../ui.jsx';
+import { SCHOOL_NAME, FOOTER_NAME, VERSION } from '../../constants/school.js';
+import { useRoute, SchoolLogo, ROLE_LABEL, Icon, Clock } from '../../components/common/ui.jsx';
 import * as M from './manage.jsx';
-import { Icon, Clock } from './portal.jsx';
 
 // Side menu per role. An entry with `items` is a collapsible group. The server enforces the same rules; this only builds the menu.
 const NAV = {

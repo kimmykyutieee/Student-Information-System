@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { api } from '../api.js';
-import { SCHOOL, PageHead, Table, Notice, Field, Badge, Loading, useAction, fmtGrade, fmtDate, remarkClass, statusTone } from '../ui.jsx';
+import { api } from '../../services/api.js';
+import { SCHOOL, PageHead, Table, Notice, Field, Badge, Loading, useAction, fmtGrade, fmtDate, remarkClass, statusTone } from '../../components/common/ui.jsx';
 
 export function useMyRecords() {
   const [data, setData] = useState(null);

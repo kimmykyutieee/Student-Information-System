@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api, download } from '../api.js';
-import { Tile, Calendar } from './portal.jsx';
+import { api, download } from '../../services/api.js';
 import {
   SCHOOL, PageHead, Table, Stat, Bars, Notice, Field, Badge, Loading, useAction, go,
-  fmtGrade, fmtTime, fmtDate, fullName, remarkClass, statusTone, GRADES, YEARS,
-} from '../ui.jsx';
+  fmtGrade, fmtTime, fmtDate, fullName, remarkClass, statusTone, GRADES, YEARS, Tile, Calendar,
+} from '../../components/common/ui.jsx';
 
 const useMeta = () => {
   const [meta, setMeta] = useState({ courses: [], terms: [], statuses: ['Active'] });
