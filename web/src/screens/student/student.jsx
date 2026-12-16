@@ -1,41 +1,46 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../services/api.js';
 import { SCHOOL, PageHead, Table, Notice, Field, Badge, Loading, useAction, fmtGrade, fmtDate, remarkClass, statusTone } from '../../components/common/ui.jsx';
-
 export function useMyRecords() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const load = () => api('GET', '/student/enrollments').then(setData).catch((e) => setError(e.message));
-  useEffect(() => { load(); }, []);
-  return { data, error, reload: load };
+  const load = () => api('GET', '/student/enrollments').then(setData).catch(e => setError(e.message));
+  useEffect(() => {
+    load();
+  }, []);
+  return {
+    data,
+    error,
+    reload: load
+  };
 }
-
-export function Announcements({ limit }) {
+export function Announcements({
+  limit
+}) {
   const [list, setList] = useState(null);
-  useEffect(() => { api('GET', '/announcements').then(setList).catch(() => setList([])); }, []);
+  useEffect(() => {
+    api('GET', '/announcements').then(setList).catch(() => setList([]));
+  }, []);
   if (!list) return null;
-  return (
-    <section className="card">
+  return <section className="card">
       <h2>Announcements</h2>
       {list.length === 0 && <p className="muted">No announcements.</p>}
-      {list.slice(0, limit || 20).map((a) => (
-        <article key={a.id} className="announce">
+      {list.slice(0, limit || 20).map(a => <article key={a.id} className="announce">
           <h3>{a.title}</h3>
           <p className="muted small">{fmtDate(a.createdAt)} · {a.author}</p>
           <p className="preline">{a.body}</p>
-        </article>
-      ))}
-    </section>
-  );
+        </article>)}
+    </section>;
 }
-
 export function Grades() {
-  const { data, error } = useMyRecords();
+  const {
+    data,
+    error
+  } = useMyRecords();
   if (!data) return <Loading error={error} />;
   const s = data.student;
-  const terms = [...new Set(data.enrollments.map((e) => e.term))];
-  return (
-    <>
+  const terms = [...new Set(data.enrollments.map(e => e.term))];
+  return <>
       <div className="printOnly printHead">
         <strong>{SCHOOL}</strong><span>Report of Grades</span>
         <span>{s.lastName}, {s.firstName} {s.middleName} · {s.studentNo} · {s.course} {s.yearLevel}</span>
@@ -45,42 +50,78 @@ export function Grades() {
         <button className="primary" onClick={() => window.print()}>Print grade report</button>
       </PageHead>
       {terms.length === 0 && <p className="muted">No grades yet.</p>}
-      {terms.map((t) => {
-        const rows = data.enrollments.filter((e) => e.term === t);
-        const graded = rows.filter((r) => r.grade !== null);
-        const u = graded.reduce((n, r) => n + r.units, 0);
-        const avg = u ? graded.reduce((n, r) => n + r.grade * r.units, 0) / u : null;
-        return (
-          <section key={t} className="card keep">
+      {terms.map(t => {
+      const rows = data.enrollments.filter(e => e.term === t);
+      const graded = rows.filter(r => r.grade !== null);
+      const u = graded.reduce((n, r) => n + r.units, 0);
+      const avg = u ? graded.reduce((n, r) => n + r.grade * r.units, 0) / u : null;
+      return <section key={t} className="card keep">
             <div className="cardHead"><h2>{t} semester</h2><span className="muted">Term GWA <b>{avg === null ? '—' : avg.toFixed(2)}</b></span></div>
-            <Table cols={[
-              { key: 'code', label: 'Code', cls: 'm-code' }, { key: 'title', label: 'Subject', cls: 'm-title' }, { key: 'units', label: 'Units', cls: 'num m-units' },
-              { key: 'grade', label: 'Grade', cls: 'num m-grade', render: (r) => <b>{fmtGrade(r.grade)}</b> },
-              { key: 'remark', label: 'Remarks', cls: 'm-remark', render: (r) => <span className={remarkClass(r.remark)}>{r.remark}</span> },
-            ]} compact rows={rows} />
-          </section>
-        );
-      })}
+            <Table cols={[{
+          key: 'code',
+          label: 'Code',
+          cls: 'm-code'
+        }, {
+          key: 'title',
+          label: 'Subject',
+          cls: 'm-title'
+        }, {
+          key: 'units',
+          label: 'Units',
+          cls: 'num m-units'
+        }, {
+          key: 'grade',
+          label: 'Grade',
+          cls: 'num m-grade',
+          render: r => <b>{fmtGrade(r.grade)}</b>
+        }, {
+          key: 'remark',
+          label: 'Remarks',
+          cls: 'm-remark',
+          render: r => <span className={remarkClass(r.remark)}>{r.remark}</span>
+        }]} compact rows={rows} />
+          </section>;
+    })}
       <p className="muted small">Grading: 1.00 highest · 3.00 lowest passing · 5.00 failed. GWA is weighted by units.</p>
-    </>
-  );
+    </>;
 }
-
 export function StudentInfo() {
-  const { data, error, reload } = useMyRecords();
+  const {
+    data,
+    error,
+    reload
+  } = useMyRecords();
   const [f, setF] = useState(null);
   const act = useAction();
-  useEffect(() => { if (data) setF({ ...data.student }); }, [data]);
+  useEffect(() => {
+    if (data) setF({
+      ...data.student
+    });
+  }, [data]);
   if (!data || !f) return <Loading error={error} />;
   const s = data.student;
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const save = async (e) => {
+  const set = k => e => setF({
+    ...f,
+    [k]: e.target.value
+  });
+  const save = async e => {
     e.preventDefault();
-    const { email, contactNo, address, guardianName, guardianContact } = f;
-    if (await act.run(() => api('PUT', '/student/profile', { email, contactNo, address, guardianName, guardianContact }), 'Profile saved.')) reload();
+    const {
+      email,
+      contactNo,
+      address,
+      guardianName,
+      guardianContact
+    } = f;
+    if (await act.run(() => api('PUT', '/student/profile', {
+      email,
+      contactNo,
+      address,
+      guardianName,
+      guardianContact
+    }), 'Profile saved.')) reload();
   };
-  return (
-    <>
+  return <>
       <section className="card">
         <h2>Student record</h2>
         <p className="muted small">Your name, course and year are kept by the registrar. You can update your contact details below.</p>
@@ -105,29 +146,50 @@ export function StudentInfo() {
         <Notice act={act} />
         <button className="primary" disabled={act.busy}>Save changes</button>
       </form>
-    </>
-  );
+    </>;
 }
-
 export function ChangePassword() {
-  const [f, setF] = useState({ current: '', next: '', again: '' });
+  const [f, setF] = useState({
+    current: '',
+    next: '',
+    again: ''
+  });
   const act = useAction();
-  const save = async (e) => {
+  const save = async e => {
     e.preventDefault();
-    if (f.next !== f.again) { act.run(() => { throw new Error('New passwords do not match.'); }); return; }
-    if (await act.run(() => api('POST', '/me/password', { current: f.current, next: f.next }), 'Password changed.')) setF({ current: '', next: '', again: '' });
+    if (f.next !== f.again) {
+      act.run(() => {
+        throw new Error('New passwords do not match.');
+      });
+      return;
+    }
+    if (await act.run(() => api('POST', '/me/password', {
+      current: f.current,
+      next: f.next
+    }), 'Password changed.')) setF({
+      current: '',
+      next: '',
+      again: ''
+    });
   };
-  return (
-    <form className="card" onSubmit={save}>
+  return <form className="card" onSubmit={save}>
       <h2>Change password</h2>
       <p className="muted small">At least 8 characters with an uppercase letter, a lowercase letter, a number and a symbol. Must not contain your username.</p>
       <div className="formGrid">
-        <Field label="Current password"><input type="password" value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} autoComplete="current-password" /></Field>
-        <Field label="New password"><input type="password" value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} autoComplete="new-password" /></Field>
-        <Field label="Repeat new password"><input type="password" value={f.again} onChange={(e) => setF({ ...f, again: e.target.value })} autoComplete="new-password" /></Field>
+        <Field label="Current password"><input type="password" value={f.current} onChange={e => setF({
+          ...f,
+          current: e.target.value
+        })} autoComplete="current-password" /></Field>
+        <Field label="New password"><input type="password" value={f.next} onChange={e => setF({
+          ...f,
+          next: e.target.value
+        })} autoComplete="new-password" /></Field>
+        <Field label="Repeat new password"><input type="password" value={f.again} onChange={e => setF({
+          ...f,
+          again: e.target.value
+        })} autoComplete="new-password" /></Field>
       </div>
       <Notice act={act} />
       <button className="primary" disabled={act.busy || !f.current || !f.next}>Change password</button>
-    </form>
-  );
+    </form>;
 }

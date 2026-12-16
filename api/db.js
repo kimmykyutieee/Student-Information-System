@@ -1,7 +1,5 @@
-// SQLite database (built into Node 22.13+, no native build needed).
 import { DatabaseSync } from 'node:sqlite';
 import { encryptText } from './security.js';
-
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -20,7 +18,7 @@ CREATE TABLE IF NOT EXISTS students (
   last_name TEXT NOT NULL,
   course TEXT NOT NULL,
   year_level INTEGER NOT NULL CHECK (year_level BETWEEN 1 AND 6),
-  email TEXT NOT NULL DEFAULT ''   -- AES-256-GCM ciphertext (enc:...)
+  email TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS subjects (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -54,10 +52,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
   entry_hash TEXT NOT NULL
 );
 `;
-
 export const USERS_SQL = SCHEMA.match(/CREATE TABLE IF NOT EXISTS users \([\s\S]*?\n\);/)[0];
-
-// Upgrades a database made by an older version: adds the staff role and encrypts old plaintext emails.
 function migrate(db) {
   const users = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'users'").get();
   if (users && !users.sql.includes("'staff'")) {
@@ -65,17 +60,13 @@ function migrate(db) {
     db.exec(USERS_SQL.replace('IF NOT EXISTS users', 'users_new'));
     db.exec('INSERT INTO users_new SELECT * FROM users; DROP TABLE users; ALTER TABLE users_new RENAME TO users; COMMIT; PRAGMA foreign_keys = ON;');
   }
-  // Student profile fields added in v2. Sensitive ones (contact, address, guardian contact) are AES-encrypted.
-  const have = new Set(db.prepare('PRAGMA table_info(students)').all().map((c) => c.name));
-  for (const [col, def] of [['middle_name', "TEXT NOT NULL DEFAULT ''"], ['sex', "TEXT NOT NULL DEFAULT ''"], ['birthdate', "TEXT NOT NULL DEFAULT ''"],
-    ['contact_no', "TEXT NOT NULL DEFAULT ''"], ['address', "TEXT NOT NULL DEFAULT ''"], ['guardian_name', "TEXT NOT NULL DEFAULT ''"],
-    ['guardian_contact', "TEXT NOT NULL DEFAULT ''"], ['status', "TEXT NOT NULL DEFAULT 'Active'"]]) {
+  const have = new Set(db.prepare('PRAGMA table_info(students)').all().map(c => c.name));
+  for (const [col, def] of [['middle_name', "TEXT NOT NULL DEFAULT ''"], ['sex', "TEXT NOT NULL DEFAULT ''"], ['birthdate', "TEXT NOT NULL DEFAULT ''"], ['contact_no', "TEXT NOT NULL DEFAULT ''"], ['address', "TEXT NOT NULL DEFAULT ''"], ['guardian_name', "TEXT NOT NULL DEFAULT ''"], ['guardian_contact', "TEXT NOT NULL DEFAULT ''"], ['status', "TEXT NOT NULL DEFAULT 'Active'"]]) {
     if (!have.has(col)) db.exec(`ALTER TABLE students ADD COLUMN ${col} ${def}`);
   }
   const plain = db.prepare("SELECT id, email FROM students WHERE email <> '' AND email NOT LIKE 'enc:%'").all();
   for (const r of plain) db.prepare('UPDATE students SET email = ? WHERE id = ?').run(encryptText(r.email), r.id);
 }
-
 export function openDb(path = process.env.SIS_DB || 'sis.db') {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON;');

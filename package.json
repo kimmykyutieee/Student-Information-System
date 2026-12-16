@@ -2,7 +2,9 @@
   "name": "student-information-system",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "node run.js",
     "web": "node run.js --no-mobile",
