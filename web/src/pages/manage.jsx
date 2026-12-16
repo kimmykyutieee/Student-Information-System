@@ -49,7 +49,7 @@ export function Dashboard({ isAdmin, name }) {
   const marks = new Set(ann.map((a) => new Date(a.createdAt).toDateString()));
   return (
     <>
-      <div className="welcome"><span>Welcome back,</span> <b>{name}</b></div>
+      <div className="welcome"><div><span className="welcomeEyebrow">ADMIN DASHBOARD</span><h1>Welcome, <b>{name}</b></h1><p>Manage student records, grades, and announcements.</p><a className="welcomeAction" href="#/students">View students <span aria-hidden="true">↗</span></a></div><img className="welcomePicture" src="/sticky-note-school.svg" alt="A hand-drawn school, books, pencil, and tree on a pinned sticky note" /></div>
       <div className="stats">
         <Stat label="Students" value={d.students} note={`${d.active} active`} tone="accent" />
         <Stat label="Subjects" value={d.subjects} />

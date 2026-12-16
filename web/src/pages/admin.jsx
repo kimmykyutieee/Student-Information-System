@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { SCHOOL_NAME, FOOTER_NAME, VERSION } from '../school.js';
 import { useRoute, SchoolLogo, ROLE_LABEL } from '../ui.jsx';
 import * as M from './manage.jsx';
-import { Icon, Clock } from './portal.jsx';
+import { Icon, Clock, ThemeSwitch } from './portal.jsx';
 
 // Side menu per role. An entry with `items` is a collapsible group. The server enforces the same rules; this only builds the menu.
 const NAV = {
@@ -37,7 +37,7 @@ function trail(page, sub) {
   return t;
 }
 
-export function AdminShell({ me, onLogout }) {
+export function AdminShell({ me, onLogout, theme, onToggleTheme }) {
   const route = useRoute();
   const wide = () => window.matchMedia('(min-width: 901px)').matches;
   const [navOpen, setNavOpen] = useState(wide);
@@ -71,6 +71,7 @@ export function AdminShell({ me, onLogout }) {
       <header className="pTop noPrint">
         <button className="pMenu" onClick={() => setNavOpen(!navOpen)} aria-label="Toggle menu" aria-expanded={navOpen}><Icon n="menu" /></button>
         <a className="pBrand" href="#/dashboard"><SchoolLogo className="pLogo" /><span>{SCHOOL_NAME}</span></a>
+        <ThemeSwitch theme={theme} onToggle={onToggleTheme} />
         <div className="pUser">
           <button className="pUserBtn" onClick={() => setUserMenu(!userMenu)} aria-haspopup="menu" aria-expanded={userMenu}>
             <span className="pAvatar">{name.slice(0, 2).toUpperCase()}</span>

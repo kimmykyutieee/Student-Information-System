@@ -7,6 +7,11 @@ import { AdminShell } from './pages/admin.jsx';
 export default function App() {
   const [me, setMe] = useState(null);
   const [checking, setChecking] = useState(hasToken());
+  const [theme, setTheme] = useState(() => {
+    try { const saved = localStorage.getItem('sis_theme'); if (saved === 'light' || saved === 'dark') return saved; } catch { /* storage unavailable */ }
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
+  useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('sis_theme', theme); } catch { /* storage unavailable */ } }, [theme]);
   useEffect(() => {
     if (!hasToken()) return;
     api('GET', '/me').then(setMe).catch(() => setToken(null)).finally(() => setChecking(false));
@@ -18,9 +23,9 @@ export default function App() {
   }, []);
   const logout = async () => { try { await api('POST', '/logout'); } catch { /* ignore */ } setToken(null); setMe(null); go(''); };
   if (checking) return <div className="center"><Loading /></div>;
-  if (!me) return <Login onDone={(m) => { setMe(m); go('dashboard'); }} />;
-  if (me.user.role === 'student') return <StudentShell me={me} onLogout={logout} />;
-  return <AdminShell me={me} onLogout={logout} />;
+  if (!me) return <Login theme={theme} onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')} onDone={(m) => { setMe(m); go('dashboard'); }} />;
+  if (me.user.role === 'student') return <StudentShell me={me} onLogout={logout} theme={theme} onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />;
+  return <AdminShell me={me} onLogout={logout} theme={theme} onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />;
 }
 
 const REMEMBER_KEY = 'sis_remember_user';
@@ -32,7 +37,7 @@ const IconEye = ({ off }) => <svg {...svg}><path d="M2 12s3.6-7 10-7 10 7 10 7-3
 const IconEnter = () => <svg {...svg} width="20" height="20"><circle cx="12" cy="12" r="9" /><path d="M8 12h8M13 8.5 16.5 12 13 15.5" /></svg>;
 
 // Sign-in page. To use your school's look, save a campus photo as web/public/login-bg.jpg and the logo as web/public/logo.png.
-function Login({ onDone }) {
+function Login({ onDone, theme, onToggleTheme }) {
   const remembered = readRemembered();
   const [username, setU] = useState(remembered);
   const [password, setP] = useState('');
@@ -53,35 +58,37 @@ function Login({ onDone }) {
     } catch (err) { setError(err.message); setP(''); } finally { setBusy(false); }
   };
   return (
-    <div className="signin" style={{ backgroundImage: 'url(/login-bg.jpg), linear-gradient(160deg, #0b3c49 0%, #1b6a73 55%, #c9971c 140%)' }}>
-      {logoOk
-        ? <img className="signinLogo" src="/logo.png" alt={SCHOOL} onError={() => setLogoOk(false)} />
-        : <span className="logo big" aria-hidden="true">SIS</span>}
-      <form onSubmit={submit} className="signinCard">
-        <h1>Login to your account</h1>
-        <div className="signinField">
-          <span className="signinIcon"><IconUser /></span>
-          <input value={username} onChange={(e) => setU(e.target.value)} autoComplete="username" autoFocus={!remembered} maxLength={20} placeholder="Username" aria-label="Username" />
+    <div className="signin">
+      <button className="themeSwitch signinThemeSwitch" type="button" onClick={onToggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}><span aria-hidden="true">{theme === 'dark' ? '☀' : '◐'}</span><span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span></button>
+      <section className="signinLayout">
+        <aside className="signinBrandPanel">
+          {logoOk
+            ? <img className="signinLogo" src="/logo.png" alt={SCHOOL} onError={() => setLogoOk(false)} />
+            : <span className="logo big" aria-hidden="true">SIS</span>}
+          <p>Student Information System</p>
+        </aside>
+        <div className="signinFormPanel">
+          <header className="signinSimpleHeading"><span>Student portal</span><h1>Sign in</h1><p>Use your school account to continue.</p></header>
+          <form onSubmit={submit} className="signinCard">
+          <div className="signinField">
+            <span className="signinIcon"><IconUser /></span>
+            <input value={username} onChange={(e) => setU(e.target.value)} autoComplete="username" autoFocus={!remembered} maxLength={20} placeholder="Username" aria-label="Username" />
+          </div>
+          <div className="signinField">
+            <span className="signinIcon"><IconLock /></span>
+            <input type={show ? 'text' : 'password'} value={password} onChange={(e) => setP(e.target.value)} autoComplete="current-password" autoFocus={!!remembered} maxLength={64} placeholder="Password" aria-label="Password" />
+            <button type="button" className="signinEye" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}><IconEye off={!show} /></button>
+          </div>
+          {error && <p className="signinError" role="alert">{error}</p>}
+          <div className="signinRow">
+            <label className="signinCheck"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember me</label>
+            <button className="signinBtn" disabled={busy || !username || !password}>{busy ? 'Signing in…' : <>Sign in <IconEnter /></>}</button>
+          </div>
+          <div className="signinReset"><h2>Forgot your password?</h2><p><button type="button" className="linkBtn" onClick={() => setShowReset(!showReset)} aria-expanded={showReset}>{showReset ? 'Hide reset help' : 'Get reset help'}</button></p></div>
+          {showReset && <p className="signinHelp" role="status">Passwords are reset by the registrar. Visit the registrar’s office or ask your administrator, and bring your student ID. You will get a temporary password to change after you sign in.</p>}
+          </form>
         </div>
-        <div className="signinField">
-          <span className="signinIcon"><IconLock /></span>
-          <input type={show ? 'text' : 'password'} value={password} onChange={(e) => setP(e.target.value)} autoComplete="current-password" autoFocus={!!remembered} maxLength={64} placeholder="Password" aria-label="Password" />
-          <button type="button" className="signinEye" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}><IconEye off={!show} /></button>
-        </div>
-        {error && <p className="signinError" role="alert">{error}</p>}
-        <div className="signinRow">
-          <label className="signinCheck"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember Me</label>
-          <button className="signinBtn" disabled={busy || !username || !password}>{busy ? 'Signing in…' : <>Login <IconEnter /></>}</button>
-        </div>
-        <h2>Forgot your password ?</h2>
-        <p>no worries, <button type="button" className="linkBtn" onClick={() => setShowReset(!showReset)} aria-expanded={showReset}>click here</button> to reset your password.</p>
-        {showReset && <p className="signinHelp" role="status">Passwords are reset by the registrar. Visit the registrar’s office or ask your administrator, and bring your student ID. You will get a temporary password to change after you sign in.</p>}
-        <hr />
-      </form>
-      <div className="signinFoot">
-        <label>Choose Language <select aria-label="Language" defaultValue="en"><option value="en">English</option></select></label>
-        <span>Powered by : {SCHOOL}</span>
-      </div>
+      </section>
     </div>
   );
 }

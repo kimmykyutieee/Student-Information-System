@@ -4,34 +4,41 @@ import {
   ActivityIndicator, Platform, StatusBar as RNStatusBar, useColorScheme,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as SecureStore from 'expo-secure-store';
 import { api, setToken } from './src/api';
 
 const palette = (dark) => dark
-  ? { bg: '#0f1a21', card: '#17262f', ink: '#e6eef2', muted: '#9db0bb', line: '#2b3f4b', accent: '#54b6bd', onAccent: '#08262a', danger: '#ff8f8f', ok: '#7bd69b', warn: '#f0c36a', warnBg: '#3a2f12' }
-  : { bg: '#e9eef1', card: '#ffffff', ink: '#12232e', muted: '#5a6b76', line: '#cfd8de', accent: '#0f5c63', onAccent: '#ffffff', danger: '#a32626', ok: '#1d6b3a', warn: '#8a5a00', warnBg: '#fff3d6' };
+  ? { bg: '#0f1b15', card: '#17261e', ink: '#edf4ef', muted: '#b8c9bc', line: '#3a5041', accent: '#73bd8e', onAccent: '#102119', danger: '#ffaaa0', ok: '#8ddd9e', warn: '#f2cb7e', warnBg: '#3b3d23' }
+  : { bg: '#dde8df', card: '#fbfaf3', ink: '#16241c', muted: '#4d6254', line: '#c8d8cb', accent: '#1f6b47', onAccent: '#ffffff', danger: '#e5675b', ok: '#28633e', warn: '#795313', warnBg: '#fff3b0' };
 const ROLE_LABEL = { admin: 'Administrator', staff: 'Staff', student: 'Student' };
 const grade = (g) => (g === null || g === undefined ? '—' : Number(g).toFixed(2));
 
 export default function App() {
-  const dark = useColorScheme() === 'dark';
+  const systemScheme = useColorScheme();
+  const [theme, setTheme] = useState(systemScheme === 'dark' ? 'dark' : 'light');
+  useEffect(() => { SecureStore.getItemAsync('sis_theme').then((saved) => { if (saved === 'light' || saved === 'dark') setTheme(saved); }).catch(() => {}); }, []);
+  const toggleTheme = () => setTheme((current) => { const next = current === 'dark' ? 'light' : 'dark'; SecureStore.setItemAsync('sis_theme', next).catch(() => {}); return next; });
+  const dark = theme === 'dark';
   const c = palette(dark);
   const st = makeStyles(c);
   const [me, setMe] = useState(null);
+  const [mobileTab, setMobileTab] = useState('home');
 
   const logout = () => { setToken(null); setMe(null); };
   return (
     <View style={st.root}>
       <StatusBar style={dark ? 'light' : 'dark'} />
-      {!me ? <Login c={c} st={st} onDone={setMe} /> : (
+      {!me ? <Login c={c} st={st} onDone={setMe} theme={theme} onToggleTheme={toggleTheme} /> : (
         <>
           <View style={st.top}>
             <View style={{ flex: 1 }}>
               <Text style={st.brand}>Student Portal</Text>
-              <Text style={st.muted}>{me.student ? `${me.student.firstName} ${me.student.lastName}` : me.user.username} · {ROLE_LABEL[me.user.role] || me.user.role}</Text>
+              <Text style={[st.muted, { color: '#e0ebe5' }]}>{me.student ? `${me.student.firstName} ${me.student.lastName}` : me.user.username} · {ROLE_LABEL[me.user.role] || me.user.role}</Text>
             </View>
-            <TouchableOpacity style={st.ghost} onPress={logout} accessibilityLabel="Log out"><Text style={st.ghostText}>Log out</Text></TouchableOpacity>
+            <TouchableOpacity style={st.themeToggle} onPress={toggleTheme} accessibilityRole="button" accessibilityLabel={`Switch to ${dark ? 'light' : 'dark'} mode`}><Text style={st.themeToggleText}>{dark ? '☀' : '◐'}</Text></TouchableOpacity>
+            <TouchableOpacity style={[st.ghost, { borderColor: '#86a89a' }]} onPress={logout} accessibilityLabel="Log out"><Text style={[st.ghostText, { color: '#fffefa' }]}>Log out</Text></TouchableOpacity>
           </View>
-          {me.user.role === 'student' ? <StudentHome c={c} st={st} /> : <Admin c={c} st={st} role={me.user.role} />}
+          {me.user.role === 'student' ? <><StudentHome c={c} st={st} tab={mobileTab} /><View style={st.bottomNav}>{[['home','Home','⌂'],['grades','Grades','▤'],['profile','Profile','○']].map(([key,label,icon]) => <TouchableOpacity key={key} style={[st.bottomItem, mobileTab === key && st.bottomItemOn]} onPress={() => setMobileTab(key)} accessibilityRole="tab" accessibilityState={{ selected: mobileTab === key }}><Text style={[st.bottomIcon, mobileTab === key && st.bottomTextOn]}>{icon}</Text><Text style={[st.bottomText, mobileTab === key && st.bottomTextOn]}>{label}</Text></TouchableOpacity>)}</View></> : <Admin c={c} st={st} role={me.user.role} />}
         </>
       )}
     </View>
@@ -39,7 +46,7 @@ export default function App() {
 }
 
 // Sign-in screen: dark card on a themed background, like the web portal.
-function Login({ c, st, onDone }) {
+function Login({ c, st, onDone, theme, onToggleTheme }) {
   const [username, setU] = useState('');
   const [password, setP] = useState('');
   const [show, setShow] = useState(false);
@@ -57,38 +64,49 @@ function Login({ c, st, onDone }) {
   };
   const off = busy || !username || !password;
   return (
-    <ScrollView style={{ backgroundColor: '#0f4a55' }} contentContainerStyle={ls.wrap} keyboardShouldPersistTaps="handled">
-      <View style={ls.logo}><Text style={ls.logoText}>SIS</Text></View>
-      <View style={ls.card}>
-        <Text style={ls.title}>Login to your account</Text>
-        <View style={ls.field}>
-          <Text style={ls.icon}>👤</Text>
-          <TextInput style={ls.input} value={username} onChangeText={setU} placeholder="Username" placeholderTextColor="#6b7280" autoCapitalize="none" autoCorrect={false} maxLength={20} accessibilityLabel="Username" />
+    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={ls.wrap} keyboardShouldPersistTaps="handled">
+      <TouchableOpacity style={ls.themeToggle} onPress={onToggleTheme} accessibilityRole="button" accessibilityLabel={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}><Text style={ls.themeToggleText}>{theme === 'dark' ? '☀' : '◐'}</Text></TouchableOpacity>
+      <View style={[ls.shell, { backgroundColor: c.card, borderColor: c.line, borderTopColor: c.accent }]}>
+        <View style={[ls.brandRow, { borderBottomColor: c.line }]}>
+          <View style={ls.logo}><Text style={[ls.logoText, { color: c.accent }]}>SIS</Text></View>
+          <Text style={[ls.brandText, { color: c.ink }]}>Student Information System</Text>
         </View>
-        <View style={ls.field}>
+        <View style={ls.card}>
+        <Text style={[ls.eyebrow, { color: c.accent }]}>STUDENT PORTAL</Text>
+        <Text style={[ls.title, { color: c.ink }]}>Sign in</Text>
+        <Text style={[ls.body, { color: c.muted, marginBottom: 14 }]}>Use your school account to continue.</Text>
+        <View style={[ls.field, { backgroundColor: c.bg, borderColor: c.line }]}>
+          <Text style={ls.icon}>👤</Text>
+          <TextInput style={[ls.input, { color: c.ink }]} value={username} onChangeText={setU} placeholder="Username" placeholderTextColor={c.muted} autoCapitalize="none" autoCorrect={false} maxLength={20} accessibilityLabel="Username" />
+        </View>
+        <View style={[ls.field, { backgroundColor: c.bg, borderColor: c.line }]}>
           <Text style={ls.icon}>🔒</Text>
-          <TextInput style={ls.input} value={password} onChangeText={setP} placeholder="Password" placeholderTextColor="#6b7280" secureTextEntry={!show} autoCapitalize="none" maxLength={64} accessibilityLabel="Password" onSubmitEditing={submit} />
+          <TextInput style={[ls.input, { color: c.ink }]} value={password} onChangeText={setP} placeholder="Password" placeholderTextColor={c.muted} secureTextEntry={!show} autoCapitalize="none" maxLength={64} accessibilityLabel="Password" onSubmitEditing={submit} />
           <TouchableOpacity onPress={() => setShow(!show)} accessibilityLabel={show ? 'Hide password' : 'Show password'} style={ls.eye}><Text style={ls.eyeText}>{show ? 'Hide' : 'Show'}</Text></TouchableOpacity>
         </View>
         {!!error && <Text style={ls.error}>{error}</Text>}
-        <TouchableOpacity style={[ls.btn, off && { opacity: 0.5 }]} disabled={off} onPress={submit} accessibilityRole="button">
-          {busy ? <ActivityIndicator color="#fff" /> : <Text style={ls.btnText}>Login  ➜</Text>}
+        <TouchableOpacity style={[ls.btn, { backgroundColor: c.accent }, off && { opacity: 0.5 }]} disabled={off} onPress={submit} accessibilityRole="button">
+          {busy ? <ActivityIndicator color={c.onAccent} /> : <Text style={[ls.btnText, { color: c.onAccent }]}>Login  ➜</Text>}
         </TouchableOpacity>
-        <Text style={ls.h2}>Forgot your password ?</Text>
-        <Text style={ls.body}>no worries, <Text style={ls.link} onPress={() => setHelp(!help)}>click here</Text> to reset your password.</Text>
-        {help && <Text style={ls.help}>Passwords are reset by the registrar. Visit the registrar’s office or ask your administrator, and bring your student ID.</Text>}
+        <Text style={[ls.h2, { color: c.ink }]}>Forgot your password?</Text>
+        <Text style={[ls.body, { color: c.ink }]}>Visit the registrar’s office or <Text style={[ls.link, { color: c.accent }]} onPress={() => setHelp(!help)}>get reset help</Text>.</Text>
+        {help && <Text style={[ls.help, { color: c.ink, backgroundColor: c.bg }]} >Passwords are reset by the registrar. Visit the registrar’s office or ask your administrator, and bring your student ID.</Text>}
+        </View>
       </View>
-      <Text style={ls.foot}>Powered by : Student Information System</Text>
     </ScrollView>
   );
 }
 
 const ls = StyleSheet.create({
-  wrap: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 20, gap: 16 },
-  logo: { width: 72, height: 72, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  logoText: { color: '#0b3c49', fontWeight: '800', fontSize: 22 },
-  card: { width: '100%', maxWidth: 440, backgroundColor: 'rgba(34,34,34,0.92)', padding: 24 },
-  title: { color: '#fff', fontSize: 24, marginBottom: 16 },
+  wrap: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 20, gap: 0 },
+  shell: { width: '100%', maxWidth: 440, borderWidth: 1, borderTopWidth: 4, borderRadius: 8, overflow: 'hidden' },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 18, borderBottomWidth: 1 },
+  logo: { width: 52, height: 52, borderRadius: 6, backgroundColor: '#fffefa', borderWidth: 1, borderColor: '#d8e2d5', alignItems: 'center', justifyContent: 'center' },
+  logoText: { fontWeight: '800', fontSize: 19 },
+  brandText: { flex: 1, fontWeight: '700', fontSize: 15 },
+  card: { width: '100%', padding: 24 },
+  eyebrow: { fontSize: 11, fontWeight: '800', letterSpacing: 1.2, marginBottom: 5 },
+  title: { fontSize: 28, marginBottom: 5, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
   field: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#e8ecfb', borderRadius: 2, marginBottom: 14 },
   icon: { paddingLeft: 12, fontSize: 16, opacity: 0.55 },
   input: { flex: 1, color: '#222', fontSize: 16, paddingVertical: 13, paddingHorizontal: 10 },
@@ -96,13 +114,14 @@ const ls = StyleSheet.create({
   error: { color: '#ffb4b4', backgroundColor: 'rgba(255,90,90,0.15)', padding: 10, marginBottom: 12 },
   btn: { backgroundColor: '#2b9be0', borderRadius: 2, paddingVertical: 14, alignItems: 'center', marginTop: 4 },
   btnText: { color: '#fff', fontSize: 17, fontWeight: '600' },
-  h2: { color: '#fff', fontSize: 20, marginTop: 28, marginBottom: 8 },
-  body: { color: '#fff', fontSize: 15, lineHeight: 22 }, link: { color: '#5ab4f5' },
-  help: { color: '#fff', backgroundColor: 'rgba(255,255,255,0.1)', padding: 10, marginTop: 12, fontSize: 14, lineHeight: 20 },
-  foot: { color: '#cfe3e6', fontSize: 13 },
+  h2: { color: '#20332d', fontSize: 17, marginTop: 26, marginBottom: 6 },
+  body: { color: '#34483f', fontSize: 15, lineHeight: 22 }, link: { color: '#176858' },
+  help: { color: '#34483f', backgroundColor: '#edf2e9', padding: 10, marginTop: 12, fontSize: 14, lineHeight: 20 },
+  themeToggle: { alignSelf: 'flex-end', width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#86a89a', borderRadius: 21 },
+  themeToggleText: { color: '#fffefa', fontWeight: '700', fontSize: 20 },
 });
 
-function StudentHome({ c, st }) {
+function StudentHome({ c, st, tab }) {
   const [data, setData] = useState(null);
   const [ann, setAnn] = useState([]);
   const [error, setError] = useState('');
@@ -128,15 +147,18 @@ function StudentHome({ c, st }) {
     </View>
   );
   return (
-    <ScrollView contentContainerStyle={st.pad}>
-      <Text style={st.h1}>{s.firstName} {s.lastName}</Text>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={st.pad}>
+      <Text style={st.eyebrow}>{tab === 'home' ? 'MY CAMPUS' : tab === 'grades' ? 'ACADEMIC RECORD' : 'ACCOUNT'}</Text>
+      <Text style={st.h1}>{tab === 'home' ? `Hi, ${s.firstName}` : tab === 'grades' ? 'My grades' : 'My profile'}</Text>
       <Text style={st.muted}>{s.studentNo} · {s.course}, year {s.yearLevel} · {s.status}</Text>
+      {tab === 'home' && <>
       <View style={st.gwaBox}>
+        <Text style={st.label}>GENERAL WEIGHTED AVERAGE</Text>
         <Text style={st.gwaNum}>{data.gwa === null ? '—' : data.gwa.toFixed(2)}</Text>
         <Text style={st.muted}>General weighted average · {data.unitsEarned} units earned</Text>
       </View>
       {ann.length > 0 && (
-        <View style={st.card}>
+        <View style={[st.card, st.noteCard]}>
           <Text style={st.h2}>Announcements</Text>
           {ann.slice(0, 3).map((a) => (
             <View key={a.id} style={{ marginTop: 8 }}>
@@ -147,6 +169,11 @@ function StudentHome({ c, st }) {
           ))}
         </View>
       )}
+      <View style={st.sectionHeading}><Text style={st.h2}>Latest subjects</Text><Text style={st.muted}>See all in Grades</Text></View>
+      {data.enrollments.slice(0, 3).map((r) => <View key={r.id} style={st.row}><View style={{ flex: 1 }}><Text style={st.strong}>{r.code}</Text><Text style={st.muted}>{r.title} · {r.units} units</Text></View><Text style={st.gradeText}>{grade(r.grade)}</Text></View>)}
+      {data.enrollments.length === 0 && <Text style={st.muted}>You are not enrolled in any subjects yet.</Text>}
+      </>}
+      {tab === 'grades' && <>
       {terms.length === 0 && <Text style={st.muted}>You are not enrolled in any subjects yet.</Text>}
       {terms.map((t) => (
         <View key={t} style={st.card}>
@@ -165,8 +192,11 @@ function StudentHome({ c, st }) {
           ))}
         </View>
       ))}
+      </>}
+      {tab === 'profile' && <>
       <View style={st.card}>
-        <Text style={st.h2}>My contact details</Text>
+        <Text style={st.h2}>Contact details</Text>
+        <Text style={st.muted}>Keep your contact information up to date with the registrar.</Text>
         {field('Email', 'email', 'email-address')}
         {field('Mobile number', 'contactNo', 'phone-pad')}
         {field('Home address', 'address')}
@@ -175,7 +205,8 @@ function StudentHome({ c, st }) {
         {!!msg && <Text style={msg === 'Saved.' ? { color: c.ok, marginTop: 8 } : st.error}>{msg}</Text>}
         <TouchableOpacity style={[st.primary, { marginTop: 12 }]} onPress={save}><Text style={st.primaryText}>Save changes</Text></TouchableOpacity>
       </View>
-      <TouchableOpacity style={st.ghost} onPress={load}><Text style={st.ghostText}>Refresh</Text></TouchableOpacity>
+      </>}
+      {tab === 'home' && <TouchableOpacity style={st.ghost} onPress={load}><Text style={st.ghostText}>Refresh</Text></TouchableOpacity>}
     </ScrollView>
   );
 }
@@ -339,8 +370,8 @@ function Audit({ c, st }) {
 
 const makeStyles = (c) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg, paddingTop: Platform.OS === 'android' ? RNStatusBar.currentHeight || 24 : 44 },
-  top: { flexDirection: 'row', alignItems: 'center', padding: 14, borderBottomWidth: 2, borderBottomColor: c.ink, gap: 8 },
-  brand: { fontSize: 18, fontWeight: '700', color: c.ink, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
+  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 14, backgroundColor: '#1f513e', gap: 8 },
+  brand: { fontSize: 18, fontWeight: '700', color: '#fffefa', fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
   h1: { fontSize: 26, fontWeight: '700', color: c.ink, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
   h2: { fontSize: 18, fontWeight: '700', color: c.ink, marginBottom: 8, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
   muted: { color: c.muted, fontSize: 14 }, hint: { color: c.muted, fontSize: 12, marginBottom: 6 },
@@ -355,14 +386,23 @@ const makeStyles = (c) => StyleSheet.create({
   disabled: { opacity: 0.4 },
   ghost: { borderWidth: 1, borderColor: c.line, borderRadius: 8, paddingVertical: 10, paddingHorizontal: 14, alignSelf: 'flex-start', marginRight: 8, marginTop: 4 },
   ghostText: { color: c.ink, fontWeight: '600' }, link: { color: c.accent, fontWeight: '700', paddingVertical: 8 },
-  pad: { padding: 16, paddingBottom: 48 }, pad2: { paddingHorizontal: 16, paddingTop: 12 },
-  card: { backgroundColor: c.card, borderWidth: 1, borderColor: c.line, borderRadius: 10, padding: 14, marginTop: 12 },
+  pad: { padding: 20, paddingBottom: 28 }, pad2: { paddingHorizontal: 16, paddingTop: 12 },
+  card: { backgroundColor: c.card, borderWidth: 1, borderColor: c.line, borderTopWidth: 3, borderTopColor: c.accent, borderRadius: 7, padding: 16, marginTop: 14 },
+  noteCard: { backgroundColor: c.warnBg, borderColor: c.warnBg, borderTopColor: '#d6b64f' },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.line },
   rowPlain: { flexDirection: 'row', flexWrap: 'wrap' },
   gradeText: { fontSize: 20, fontWeight: '700', color: c.ink, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
   gradeIn: { width: 76, padding: 8, textAlign: 'right' },
-  gwaBox: { backgroundColor: c.card, borderWidth: 1, borderColor: c.line, borderRadius: 10, padding: 16, marginTop: 16, alignItems: 'flex-start' },
-  gwaNum: { fontSize: 52, fontWeight: '700', color: c.accent, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
+  gwaBox: { backgroundColor: c.accent, borderRadius: 7, padding: 20, marginTop: 18, alignItems: 'flex-start' },
+  gwaNum: { fontSize: 52, fontWeight: '700', color: c.onAccent, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' },
+  eyebrow: { color: c.accent, fontSize: 11, fontWeight: '800', letterSpacing: 1.5, marginBottom: 6 },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18 },
+  bottomNav: { flexDirection: 'row', backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 8, paddingBottom: Platform.OS === 'ios' ? 20 : 8 },
+  bottomItem: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 5, gap: 2 },
+  bottomItemOn: { borderTopWidth: 3, borderTopColor: c.accent, backgroundColor: c.card, borderTopLeftRadius: 5, borderTopRightRadius: 5 },
+  bottomIcon: { color: c.muted, fontSize: 20, lineHeight: 23 },
+  bottomText: { color: c.muted, fontSize: 11, fontWeight: '600' },
+  bottomTextOn: { color: c.accent },
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: c.line },
   tab: { flex: 1, paddingVertical: 12, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: 'transparent' },
   alert: { backgroundColor: c.warnBg, borderBottomWidth: 1, borderBottomColor: c.warn, padding: 12 },

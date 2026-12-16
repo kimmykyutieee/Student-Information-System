@@ -27,6 +27,7 @@ const PATHS = {
   key: 'M12.65 10A6 6 0 1 0 12.65 14H17v4h4v-4h2v-4H12.65zM7 14a2 2 0 1 1 0-4 2 2 0 0 1 0 4z',
   addUser: 'M15 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
   edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
+  search: 'M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.71.71l.28.27v.79l5 5L21 19.5l-5.5-5.5zM10 14.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z',
 };
 export const Icon = ({ n, size = 24 }) => <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d={PATHS[n]} /></svg>;
 
@@ -36,7 +37,7 @@ const upperName = (s) => `${s.lastName}, ${s.firstName}${s.middleName ? ` ${s.mi
 /* ---------- shell ---------- */
 const TITLES = { dashboard: 'Dashboard', subjects: 'Subjects Enrolled', grades: 'Grades', announcements: 'Announcements', cor: 'Certificate of Registration', report: 'Report of Grades', profile: 'My Profile' };
 
-export function StudentShell({ me, onLogout }) {
+export function StudentShell({ me, onLogout, theme, onToggleTheme }) {
   const route = useRoute();
   const wide = () => window.matchMedia('(min-width: 901px)').matches;
   const [navOpen, setNavOpen] = useState(wide);
@@ -65,6 +66,7 @@ export function StudentShell({ me, onLogout }) {
       <header className="pTop noPrint">
         <button className="pMenu" onClick={() => setNavOpen(!navOpen)} aria-label="Toggle menu" aria-expanded={navOpen}><Icon n="menu" /></button>
         <a className="pBrand" href="#/dashboard"><SchoolLogo className="pLogo" /><span>{SCHOOL_NAME}</span></a>
+        <ThemeSwitch theme={theme} onToggle={onToggleTheme} />
         <div className="pUser">
           <button className="pUserBtn" onClick={() => setUserMenu(!userMenu)} aria-haspopup="menu" aria-expanded={userMenu}>
             <span className="pAvatar">{s ? initials(s) : '?'}</span><span className="pUserName">{name}</span><span aria-hidden="true">▾</span>
@@ -107,6 +109,11 @@ export function StudentShell({ me, onLogout }) {
   );
 }
 
+export function ThemeSwitch({ theme, onToggle }) {
+  const next = theme === 'dark' ? 'light' : 'dark';
+  return <button className="themeSwitch noPrint" type="button" onClick={onToggle} aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}><span aria-hidden="true">{theme === 'dark' ? '☀' : '◐'}</span><span className="themeSwitchText">{theme === 'dark' ? 'Light' : 'Dark'}</span></button>;
+}
+
 export function Clock() {
   const [now, setNow] = useState(new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
@@ -133,7 +140,7 @@ function Dashboard({ me }) {
   const marks = new Set(ann.map((a) => new Date(a.createdAt).toDateString()));
   return (
     <>
-      <div className="welcome"><span>Welcome back,</span> <b>{s ? s.firstName : me.user.username}</b></div>
+      <div className="welcome"><div><span className="welcomeEyebrow">STUDENT DASHBOARD</span><h1>Welcome, <b>{s ? s.firstName : me.user.username}</b></h1><p>View your classes, grades, and announcements.</p><a className="welcomeAction" href="#/grades">View grades <span aria-hidden="true">↗</span></a></div><img className="welcomePicture" src="/sticky-note-school.svg" alt="A hand-drawn school, books, pencil, and tree on a pinned sticky note" /></div>
       <div className="dashGrid">
         <div className="tiles">
           <Tile to="announcements" tone="t-slate" icon="bell" label="Notifications" count={recent} cls="tall" />
@@ -268,7 +275,7 @@ function COR() {
   );
 }
 
-/* ---------- profile (left card + tabs) ---------- */
+/* ---------- student profile ---------- */
 const FEED = {
   LOGIN_SUCCESS: ['Log In', 'Authentication', 'Signed in to the portal'], LOGOUT: ['Log Out', 'Authentication', 'Signed out'],
   LOGIN_FAILED: ['Failed Login', 'Authentication'], ACCOUNT_LOCKED: ['Account Locked', 'Authentication'], LOGIN_BLOCKED_IP: ['Login Blocked', 'Authentication'],
@@ -281,16 +288,15 @@ function Profile({ me, tab }) {
   const s = me.student;
   const active = PROFILE_TABS.some(([k]) => k === tab) ? tab : 'overview';
   return (
-    <div className="profileGrid">
-      <aside className="pCard profileCard">
-        <div className="bigAvatar" aria-hidden="true">{s ? initials(s) : '?'}</div>
-        <h2 className="profName">{s ? upperName(s) : me.user.username}</h2>
-        <p className="profNo">{s?.studentNo}</p>
-        <p className="profRole">STUDENT {s && <Badge tone={statusTone(s.status)}>{s.status}</Badge>}</p>
-        <nav className="profMenu" aria-label="Profile">
-          {PROFILE_TABS.map(([k, label, icon]) => <a key={k} href={`#/profile/${k}`} className={active === k ? 'on' : ''} aria-current={active === k ? 'page' : undefined}><Icon n={icon} size={16} />{label}</a>)}
-        </nav>
-      </aside>
+    <div className="studentProfile">
+      <header className="profileHero">
+        <div className="profileAvatar" aria-hidden="true">{s ? initials(s) : '?'}</div>
+        <div className="profileIdentity"><span className="profileEyebrow">STUDENT PROFILE</span><h1>{s ? upperName(s) : me.user.username}</h1><p>{s?.studentNo || 'Student account'}{s?.course ? ` · ${s.course}, Year ${s.yearLevel}` : ''}</p></div>
+        {s && <div className="profileStatus"><span>Account status</span><Badge tone={statusTone(s.status)}>{s.status}</Badge></div>}
+      </header>
+      <nav className="profileTabs" aria-label="Student profile sections">
+        {PROFILE_TABS.map(([k, label, icon]) => <a key={k} href={`#/profile/${k}`} className={active === k ? 'on' : ''} aria-current={active === k ? 'page' : undefined}><Icon n={icon} size={17} /><span>{label}</span></a>)}
+      </nav>
       <div className="profileBody">
         {active === 'overview' && <Feeds />}
         {active === 'info' && <StudentInfo />}
@@ -320,7 +326,7 @@ function Feeds() {
       <div className="feedsHead"><h2>FEEDS</h2><span className="feedsTab">Activities</span></div>
       <div className="pCardBody">
         <form className="feedSearch" onSubmit={(e) => { e.preventDefault(); setApplied(q); }}>
-          <button className="searchBtn">🔍 Search</button>
+          <button className="searchBtn"><Icon n="search" size={16} />Search</button>
           <input type="search" value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value) setApplied(''); }} placeholder="Filter your activity" aria-label="Filter your activity" />
         </form>
         <Table rows={shown} empty="No activity yet." cols={[
@@ -328,7 +334,7 @@ function Feeds() {
           { key: 'ts', label: 'Date/Time', render: (r) => fmtTime(r.ts) },
           { key: 'a', label: 'Activities', render: (r) => {
             const f = FEED[r.action] || [r.action, 'System'];
-            return <><span className="tag tagCyan">{f[0]}</span> <span className="tag tagYellow">{f[1]}</span> {f[2] || r.details}</>;
+            return <><span className="tag">{f[0]}</span> <span className="tag">{f[1]}</span> {f[2] || r.details}</>;
           } },
         ]} />
       </div>
